@@ -160,6 +160,7 @@ A VIN search has no location filter, so each source covers **all of its yards / 
 | `copart_ca` | Copart Canada | same actor, Canadian site | ~$0.009 |
 | `bidcars` | **Copart + IAAI with full VINs**, incl. lots sold in recent weeks | **Scrapling** (free): bid.cars VIN search → lot page | free |
 | `hibid` | Thousands of local/independent auction houses (HiBid) | Apify `parseforge/hibid-scraper`, text search | ~$0.03 |
+| `manheim` | **Manheim public auctions** (the lanes of up to 23 locations open to the public; no login) | Apify `recordsdata/manheim-scraper`, VIN lookup | $0 if not found, ~$0.022 if found |
 | `govdeals` | Government fleet vehicles, all states | Apify `scrapersdelight/govdeals-auction-scraper`, keyword search | ~$0.005 |
 | `iaai` (off) | IAAI direct | Apify `crawloop/iaai-scraper` | never found a VIN in tests, so off; bid.cars covers IAAI |
 
@@ -173,10 +174,10 @@ bid.cars: same full VIN → shown as an exact match; different VIN → removed; 
 yet (it lists Copart lots only close to their sale date) → shown separately as a **possible
 match**. Watchlist alerts go out only for exact matches.
 
-**Not included (and why):** Manheim, America's Auto Auction (AAA), ACV, OPENLANE/ADESA are
-dealer-only wholesale auctions behind a login, so there is no legitimate public VIN search.
-Manheim's public lanes have an Apify actor (`recordsdata/manheim-scraper`, ~$0.02 per lot)
-if you want to add it via `EXTRA_APIFY_SOURCES`. stat.vin, poctra, autoastat and SalvageBid
+**Not included (and why):** America's Auto Auction (AAA), ACV, OPENLANE/ADESA and Manheim's
+dealer lanes are dealer-only wholesale auctions behind a login. We don't scrape behind logins;
+the way in is a data/partner agreement with each company, which can then be added as a source.
+Manheim publishes no bid or price before a sale, so Manheim lots show no bid. stat.vin, poctra, autoastat and SalvageBid
 sit behind Cloudflare's browser check, which needs a real browser (too heavy for the free
 server); Scrapling's `StealthyFetcher` can do it on a bigger server.
 

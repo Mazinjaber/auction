@@ -13,8 +13,8 @@ from app.vin import clean_vin
 # case-insensitively, and dotted paths ("vehicle.vin") reach into nested dicts.
 FIELD_KEYS: dict[str, list[str]] = {
     "lot_id": [
-        "lotId", "lot_id", "lotNumber", "lot_number", "lotNo", "lot", "stockNumber", "stock_number",
-        "salvageId", "salvage_id", "itemId", "ln", "id",
+        "lotId", "lot_id", "listingId", "lotNumber", "lot_number", "lotNo", "lot",
+        "stockNumber", "stock_number", "salvageId", "salvage_id", "itemId", "ln", "id",
     ],
     "vin": [
         "vin", "maskedVIN", "masked_vin", "fullVin", "full_vin", "vinNumber", "vin_number",
@@ -33,7 +33,8 @@ FIELD_KEYS: dict[str, list[str]] = {
     # Not "title": on IAAI that is the vehicle name ("2022 RIVIAN R1T ADVENTURE").
     "title_type": [
         "titleType", "title_type", "saleTitleType", "titleDescription", "title_description",
-        "titleDoc", "title_doc", "titleGroupDescription", "titleCode", "documentType", "td",
+        "titleDoc", "title_doc", "titleGroupDescription", "titleStatus", "titleCode",
+        "documentType", "td",
     ],
     "odometer": [
         "odometer", "odometerReading", "odometer_reading", "mileage", "miles", "orr",
@@ -74,6 +75,7 @@ _CITY_STATE_KEYS = (
     ("auctionCity", "auctionState"),
     ("city", "state"),
     ("locationCity", "locationState"),
+    ("city", "region"),  # Manheim
 )
 _DICT_URL_KEYS = ("url", "src", "link", "full", "large", "thumbnail", "value")
 
@@ -216,11 +218,14 @@ def normalize_record(source: str, record: dict[str, Any]) -> Lot | None:
             model = model[4:].strip() or None
     location = _to_str(_pick(record, "location"))
     if not location:
-        for city_key, state_key in _CITY_STATE_KEYS:
-            parts = [_to_str(record.get(city_key)), _to_str(record.get(state_key))]
-            if any(parts):
-                location = ", ".join(p for p in parts if p)
-                break
+        pairs = [
+            [_to_str(record.get(city_key)), _to_str(record.get(state_key))]
+            for city_key, state_key in _CITY_STATE_KEYS
+        ]
+        # Prefer a complete "city, state"; fall back to whatever part exists.
+        best = next((p for p in pairs if all(p)), None) or next((p for p in pairs if any(p)), None)
+        if best:
+            location = ", ".join(x for x in best if x)
     return Lot(
         source=source,
         lot_id=lot_id,

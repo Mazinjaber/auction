@@ -50,6 +50,14 @@ DEFAULT_EXTRA_SOURCES = json.dumps(
             },
         },
         {
+            # Manheim's PUBLIC auction lanes only (publicauction.manheim.com, no login).
+            # VIN lookup only: keyword runs would cost ~$0.02 per lot returned.
+            "name": "manheim",
+            "actor_id": "recordsdata/manheim-scraper",
+            "enabled": True,
+            "input_template": {"mode": "urls", "vins": ["{vin}"], "maxItems": 3},
+        },
+        {
             "name": "govdeals",
             "actor_id": "scrapersdelight/govdeals-auction-scraper",
             "enabled": True,

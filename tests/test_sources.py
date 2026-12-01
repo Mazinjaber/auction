@@ -146,7 +146,7 @@ async def test_copart_template_sends_vin11_prefix():
 
 def test_registry_sources_and_toggles():
     names = [p.name for p in build_providers(Settings(_env_file=None, apify_token="t"))]
-    assert names == ["copart", "copart_ca", "hibid", "govdeals", "bidcars"]
+    assert names == ["copart", "copart_ca", "hibid", "manheim", "govdeals", "bidcars"]
     no_key = [p.name for p in build_providers(Settings(_env_file=None))]
     assert no_key == ["bidcars"]  # free source works without an Apify token
     custom = json.dumps(
@@ -256,3 +256,38 @@ async def test_full_vin_for_uses_lot_page():
 def test_alert_note_for_possible_matches():
     text = format_alert(TARGET, [Lot(source="iaai", lot_id="1", vin=TARGET)], note="Also 2 new")
     assert text.endswith("Also 2 new")
+
+
+def test_manheim_public_lot():
+    item = json.loads((FIX / "manheim_item.json").read_text())
+    assert not {"sellerName", "sellerCity", "address"} & set(item)  # seller details stripped
+    lot = normalize_record("manheim", item)
+    assert lot.key == "manheim:Simulcast.BWAE.14105043"
+    assert lot.vin == "2FMPK4K82HBC14612"
+    assert (lot.year, lot.make, lot.model) == (2017, "Ford", "Edge Titanium")
+    assert lot.odometer == 205162
+    assert lot.title_type == "Title Present"
+    assert lot.location == "Elkridge, MD"  # state parsed by the cost calculator
+    assert lot.sale_date.startswith("2026-12-01")
+    assert lot.url.startswith("https://publicauction.manheim.com/")
+
+
+def test_manheim_not_found_row_is_skipped():
+    miss = {"vin": VIN, "scrapedAt": "2026-12-01T06:11:09Z",
+            "error": "No public auction lot found for this VIN."}  # fmt: skip
+    assert normalize_record("manheim", miss) is None
+
+
+@respx.mock
+async def test_manheim_sends_vin_lookup():
+    url = "https://api.apify.com/v2/acts/recordsdata~manheim-scraper/run-sync-get-dataset-items"
+    route = respx.post(url).mock(return_value=httpx.Response(201, json=[]))
+    s = Settings(_env_file=None, apify_token="t")
+    manheim = next(p for p in build_providers(s) if p.name == "manheim")
+    assert not manheim.supports_keywords  # VIN only: keeps saved-search costs down
+    await manheim.search(VIN)
+    assert json.loads(route.calls.last.request.content) == {
+        "mode": "urls",
+        "vins": [VIN],
+        "maxItems": 3,
+    }
