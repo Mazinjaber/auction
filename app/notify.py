@@ -48,7 +48,13 @@ async def send_ntfy(
     resp = await client.post(
         f"{settings.ntfy_base_url.rstrip('/')}/{topic}",
         content=text[:4000].encode(),
-        headers={"Title": title[:200], "Tags": "car", "Priority": "high"},
+        # "urgent" (ntfy priority 5): louder, longer vibration, pop-up; on Android it can
+        # break through Do Not Disturb. Tags become emoji icons in the notification.
+        headers={
+            "Title": title[:200],
+            "Tags": "rotating_light,car",
+            "Priority": settings.ntfy_priority,
+        },  # fmt: skip
         timeout=15,
     )
     resp.raise_for_status()

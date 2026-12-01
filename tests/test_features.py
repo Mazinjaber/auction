@@ -184,6 +184,8 @@ def test_ntfy_push_and_test_alert(client, http_mock):
     r = client.post("/api/me/test-alert")
     assert r.json()["channels"] == {"webhook": True, "push": True}
     assert push.calls.last.request.headers["Title"].startswith("New auction listing")
+    assert push.calls.last.request.headers["Priority"] == "urgent"
+    assert "rotating_light" in push.calls.last.request.headers["Tags"]
     assert client.delete("/api/me/ntfy").status_code == 204
 
 

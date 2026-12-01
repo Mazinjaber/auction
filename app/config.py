@@ -200,6 +200,7 @@ class Settings(BaseSettings):
     twilio_auth_token: str = ""
     twilio_from_number: str = ""  # E.164, e.g. +15551234567
     ntfy_base_url: str = "https://ntfy.sh"
+    ntfy_priority: str = "urgent"  # min | low | default | high | urgent
     reminder_hours: int = 24  # remind when a watched car's sale is this close
     reminder_interval_minutes: int = 30
 
