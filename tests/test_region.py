@@ -108,3 +108,18 @@ def test_region_applied_to_api_search(make_client, settings, monkeypatch):
     c.headers.update(signup(c))
     body = c.get("/api/search", params={"vin": DEMO_VIN}).json()
     assert [x["lot_id"] for x in body["lots"]] == ["tx"]
+
+
+def test_dropped_web_mentions_reduce_the_web_count():
+    lots = [lot("machinio.mx", "8", None, match="web", page_title="Goodlettsville, TN"),
+            lot("x.com", "9", None, match="web", snippet="Houston, Texas")]  # fmt: skip
+    res = filter_region(SearchResult(VIN, lots, [SourceStatus("web", True, 2)]), TX)
+    assert [x.lot_id for x in res.lots] == ["9"] and res.sources[0].count == 1
+
+
+def test_big_page_is_parsed_without_a_dom_tree():
+    from app.providers.websweep import parse_web_page
+
+    big = "<html><head><title>2014 Ford Explorer</title></head><body>" + "x" * 1_400_000
+    lot = parse_web_page(big + VIN + "</body></html>", "https://a.example.com/c", VIN)
+    assert lot.year == 2014 and lot.model == "2014 Ford Explorer"

@@ -125,7 +125,9 @@ def filter_region(result: SearchResult, states: frozenset[str]) -> SearchResult:
         if ok:
             kept.append(lot)
         else:  # bid.cars lots are labeled copart/iaai but were counted under "bidcars"
-            src = "bidcars" if (lot.raw or {}).get("via") == "bid.cars" else lot.source
+            raw = lot.raw or {}
+            src = ("bidcars" if raw.get("via") == "bid.cars"
+                   else "web" if lot.vin_match == "web" else lot.source)  # fmt: skip
             dropped[src] = dropped.get(src, 0) + 1
     for status in result.sources:
         status.count = max(0, status.count - dropped.get(status.source, 0))

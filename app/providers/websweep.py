@@ -17,6 +17,7 @@ import json
 import logging
 import re
 from collections.abc import Awaitable, Callable
+from html import unescape
 from typing import Any
 from urllib.parse import urlparse
 
@@ -114,29 +115,45 @@ async def brave_search(
 # --- page parsing ----------------------------------------------------------------------
 
 
-def _jsonld_vehicle(html: str) -> dict[str, Any]:
-    from scrapling.parser import Selector
+_JSONLD_RE = re.compile(r"<script[^>]+application/ld\+json[^>]*>(.*?)</script>", re.I | re.S)
+_META_RE = re.compile(r"<meta\s+[^>]*>", re.I)
+_TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.I | re.S)
 
-    for raw in Selector(html).css('script[type="application/ld+json"]::text').getall():
+
+def _attr(tag: str, name: str) -> str | None:
+    m = re.search(rf'{name}\s*=\s*["\']([^"\']*)["\']', tag, re.I)
+    return m.group(1) if m else None
+
+
+def _og(html: str) -> dict[str, str]:
+    out = {}
+    for tag in _META_RE.findall(html[:200_000]):  # meta tags live in <head>
+        prop = _attr(tag, "property") or _attr(tag, "name")
+        if prop and prop.startswith("og:"):
+            out[prop] = unescape(_attr(tag, "content") or "")
+    return out
+
+
+def _jsonld_vehicle(html: str) -> dict[str, Any]:
+    for raw in _JSONLD_RE.findall(html):
         try:
-            data = json.loads(raw)
+            data = json.loads(raw.strip())
         except ValueError:
             continue
-        for node in data if isinstance(data, list) else data.get("@graph", [data]):
+        nodes = data if isinstance(data, list) else data.get("@graph", [data])
+        for node in nodes:
             if isinstance(node, dict) and node.get("@type") in ("Vehicle", "Car", "Product"):
                 return node
     return {}
 
 
 def parse_web_page(html: str, url: str, vin: str, title_hint: str = "") -> Lot:
-    """Best-effort details from any page that mentions the VIN."""
-    from scrapling.parser import Selector
-
-    sel = Selector(html)
-    og = {
-        m.attrib.get("property"): m.attrib.get("content") for m in sel.css('meta[property^="og:"]')
-    }
-    page_title = (og.get("og:title") or sel.css("title::text").get() or title_hint or "").strip()
+    """Best-effort details from any page that mentions the VIN (lightweight: no DOM tree)."""
+    og = _og(html)
+    title_m = _TITLE_RE.search(html[:200_000])
+    page_title = (og.get("og:title") or (unescape(title_m.group(1)) if title_m else "")
+                  or title_hint or "")  # fmt: skip
+    page_title = re.sub(r"\s+", " ", page_title).strip()
     v = _jsonld_vehicle(html)
     offers = v.get("offers") or {}
     if isinstance(offers, list):
@@ -238,7 +255,8 @@ class WebSweepProvider(Provider):
             )
         except Exception:  # noqa: BLE001 - blocked/slow pages are normal on the open web
             status, final_url, html = 0, url, ""
-        if status == 200 and vin in html.upper():
+        found = status == 200 and re.search(re.escape(vin), html, re.I) is not None
+        if found:
             if not is_public_url(final_url):
                 return None
             try:
@@ -260,7 +278,7 @@ class WebSweepProvider(Provider):
             candidates.append({**r, "url": url})
         # Pages whose search snippet already shows the VIN first.
         candidates.sort(key=lambda r: vin not in (r["title"] + r["snippet"]).upper())
-        sem = asyncio.Semaphore(4)
+        sem = asyncio.Semaphore(2)  # 2 pages at a time keeps memory low on a 512 MB server
 
         async def run(r: dict[str, str]) -> Lot | None:
             async with sem:

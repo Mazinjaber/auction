@@ -38,14 +38,21 @@ FetchResult = tuple[int, str, str]
 Fetch = Callable[[str, float], Awaitable[FetchResult]]
 
 
-async def scrapling_fetch(url: str, timeout_s: float) -> FetchResult:
-    """Fetch with Scrapling's HTTP fetcher (browser-like TLS fingerprint, no real browser)."""
+MAX_PAGE_BYTES = 1_500_000  # keep memory bounded on small servers (512 MB)
+
+
+async def scrapling_fetch(
+    url: str, timeout_s: float, max_bytes: int = MAX_PAGE_BYTES
+) -> FetchResult:
+    """Fetch with Scrapling's HTTP fetcher (browser-like TLS fingerprint, no real browser).
+    Pages are cut at `max_bytes`: a VIN and the data we read sit near the top."""
     from scrapling.fetchers import AsyncFetcher  # imported lazily: heavy module
 
     resp = await AsyncFetcher.get(
         url, impersonate="chrome", timeout=timeout_s, follow_redirects=True, retries=1
     )
-    return resp.status, str(resp.url), resp.body.decode("utf-8", "ignore")
+    body = resp.body[:max_bytes]
+    return resp.status, str(resp.url), body.decode("utf-8", "ignore")
 
 
 def _vehicle_jsonld(html: str) -> dict[str, Any] | None:
