@@ -6,8 +6,8 @@ history of every lot you've seen. You can **watch** VINs and **save searches** (
 to get an alert (Discord/Slack webhook or email) when a new listing appears. It has accounts, Free/Pro
 plans with Stripe billing, and a Docker setup ready to deploy.
 
-> **Status:** Phases 1, 2, 4 and 5 are done. Phase 3 (real-data check) is waiting for an `APIFY_TOKEN`.
-> See `CLAUDE.md` for the roadmap.
+> **Status:** All 5 phases are built. Real Copart VIN lookup is verified. IAAI needs one check
+> with a full VIN. See "Real-data findings" below and `CLAUDE.md` for the roadmap.
 
 ---
 
@@ -110,19 +110,38 @@ Copy it to `.env` and fill in what you need. Never commit `.env`.
 
 ---
 
-## Real-data checklist (Phase 3)
+## Real-data findings (Phase 3, tested 2026-12-01)
 
-1. Put `APIFY_TOKEN` in `.env` (Apify console → Settings → Integrations).
-2. Set `ENABLE_MOCK_PROVIDER=false`, restart, and search a VIN that's listed on Copart right now.
-   Each source pill should be green with a count.
-3. If a source returns 0 lots, check the actor's input schema
-   (`GET https://api.apify.com/v2/acts/spry_frame~iaai-copart-vehicle-auction-scraper`) and fix
-   `COPART_INPUT_TEMPLATE` / `IAAI_INPUT_TEMPLATE`.
-4. Save one raw item per source as `tests/fixtures/copart_item.json` / `iaai_item.json`, add any
-   missing field names to `FIELD_KEYS` in `app/normalize.py`, and add tests.
-5. Cost on the default actor (pay per event): $0.001 per run start (per GB of memory) +
-   $0.002 per vehicle returned. A VIN search is 2 runs, so roughly **$0.01–0.03**.
-   `maxItems` (default 5) caps it.
+| | Copart | IAAI |
+|---|---|---|
+| Actor | `memo23/copart-scraper` | `crawloop/iaai-scraper` |
+| VIN lookup | ✅ verified: its `vin` field filters by full VIN or prefix | ⚠️ uses IAAI's search box: a **full** VIN should match, a partial VIN is ignored (not yet verified with a full VIN) |
+| Run time | 10–25 s | 6–25 s |
+| Cost per VIN search | $0.009 per run + $0.00075 per lot | ~$0.0025 per lot (start fee $0.00005) |
+
+**About $0.012 per VIN search** for both sources (measured). The cache (`CACHE_MINUTES`)
+makes repeat searches free.
+
+What we learned:
+- The first default actor (`spry_frame/iaai-copart-vehicle-auction-scraper`) **ignores keywords
+  and search URLs** (it always returns the same newest lots), so it can't look up a VIN. Replaced.
+- Every public listing hides the last 6 VIN characters (`1G1RD6S52GU******`). Results match on the
+  first 11 and are labeled **partial VIN** in the UI.
+- Apify fills any input field you leave out with the actor's default (memo23 defaults to Copart
+  **UK**), so the templates set `"site": "us"` explicitly.
+- Real raw items are saved in `tests/fixtures/copart_item.json` and `iaai_item.json`, with tests.
+
+Still to verify: one full VIN of a car listed on IAAI right now (log in to IAAI, or look it up on
+bid.cars, to see the full VIN).
+
+### Switching or re-checking an actor
+
+1. Read its input schema: `GET https://api.apify.com/v2/acts/<user>~<actor>/builds/default`
+   (field `inputSchema`; check which values are real `default`s).
+2. Put it in `.env` (`COPART_ACTOR_ID` + `COPART_INPUT_TEMPLATE`, same for IAAI) and search a VIN.
+3. Test with one VIN that is listed and one keyword that is not. If both return the same lots,
+   the actor is ignoring your input.
+4. Save a raw item to `tests/fixtures/`, add new field names to `FIELD_KEYS`, and add a test.
 
 ---
 

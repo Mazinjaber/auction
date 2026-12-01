@@ -8,25 +8,18 @@ from functools import lru_cache
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-DEFAULT_ACTOR = "spry_frame/iaai-copart-vehicle-auction-scraper"
-# Every search field is set explicitly: Apify fills missing fields with the actor's defaults,
-# and this actor's `searchUrls` default is an IAAI Toyota search (paid, irrelevant results).
-DEFAULT_COPART_INPUT = (
-    '{"copartKeywords": ["{vin}"], "keywords": [], "searchUrls": [], '
-    '"copartSearchUrls": [], "maxItems": 5}'
-)
-DEFAULT_COPART_KEYWORD_INPUT = (
-    '{"copartKeywords": ["{query}"], "keywords": [], "searchUrls": [], '
-    '"copartSearchUrls": [], "maxItems": 20}'
-)
-DEFAULT_IAAI_KEYWORD_INPUT = (
-    '{"keywords": ["{query}"], "copartKeywords": [], "searchUrls": [], '
-    '"copartSearchUrls": [], "maxItems": 20}'
-)
-DEFAULT_IAAI_INPUT = (
-    '{"keywords": ["{vin}"], "copartKeywords": [], "searchUrls": [], '
-    '"copartSearchUrls": [], "maxItems": 5}'
-)
+# Chosen in Phase 3 after real tests (see README "Real-data findings"):
+# - memo23/copart-scraper has a real `vin` filter (full VIN or prefix) -> verified.
+# - crawloop/iaai-scraper searches IAAI's keyword box, which accepts a full VIN.
+# The first default (spry_frame/iaai-copart-vehicle-auction-scraper) ignores keywords
+# and search URLs, so it can't look up a VIN.
+COPART_ACTOR = "memo23/copart-scraper"
+IAAI_ACTOR = "crawloop/iaai-scraper"
+# memo23 defaults to Copart UK, so "site" must be "us".
+DEFAULT_COPART_INPUT = '{"site": "us", "vin": "{vin}", "maxItems": 5}'
+DEFAULT_COPART_KEYWORD_INPUT = '{"site": "us", "freeTextQuery": "{query}", "maxItems": 20}'
+DEFAULT_IAAI_INPUT = '{"searchQuery": "{vin}", "maxItems": 3}'
+DEFAULT_IAAI_KEYWORD_INPUT = '{"searchQuery": "{query}", "maxItems": 20}'
 
 
 class Settings(BaseSettings):
@@ -79,14 +72,14 @@ class Settings(BaseSettings):
     apify_token: str = ""
     apify_timeout_s: float = 120.0
     enable_copart: bool = True
-    copart_actor_id: str = DEFAULT_ACTOR
+    copart_actor_id: str = COPART_ACTOR
     copart_input_template: str = DEFAULT_COPART_INPUT
-    copart_source_field: str = "source"
+    copart_source_field: str = ""
     copart_keyword_template: str = DEFAULT_COPART_KEYWORD_INPUT
     enable_iaai: bool = True
-    iaai_actor_id: str = DEFAULT_ACTOR
+    iaai_actor_id: str = IAAI_ACTOR
     iaai_input_template: str = DEFAULT_IAAI_INPUT
-    iaai_source_field: str = "source"
+    iaai_source_field: str = ""
     iaai_keyword_template: str = DEFAULT_IAAI_KEYWORD_INPUT
 
     # --- VIN decode ---

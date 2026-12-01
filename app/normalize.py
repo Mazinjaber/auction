@@ -16,36 +16,48 @@ FIELD_KEYS: dict[str, list[str]] = {
         "lotNumber", "lot_number", "lotNo", "lot", "stockNumber", "stock_number",
         "salvageId", "salvage_id", "itemId", "ln", "id",
     ],
-    "vin": ["vin", "fullVin", "full_vin", "vinNumber", "vin_number", "fv", "vehicle.vin"],
-    "year": ["year", "modelYear", "model_year", "vehicleYear", "lcy", "vehicle.year"],
-    "make": ["make", "makeName", "mkn", "manufacturer", "vehicle.make"],
-    "model": ["model", "modelName", "modelGroup", "model_group", "lm", "mmod", "vehicle.model"],
+    "vin": [
+        "vin", "maskedVIN", "masked_vin", "fullVin", "full_vin", "vinNumber", "vin_number",
+        "fv", "vehicle.vin",
+    ],
+    "year": ["year", "lotYear", "modelYear", "model_year", "vehicleYear", "lcy", "vehicle.year"],
+    "make": ["make", "lotMakeDesc", "makeName", "mkn", "manufacturer", "vehicle.make"],
+    "model": [
+        "model", "lotModelDesc", "modelName", "modelGroup", "model_group", "lm", "mmod",
+        "vehicle.model",
+    ],
     "damage": [
         "primaryDamage", "primary_damage", "damage", "damageDescription",
         "damage_description", "lossType", "dd",
     ],
+    # Not "title": on IAAI that is the vehicle name ("2022 RIVIAN R1T ADVENTURE").
     "title_type": [
         "titleType", "title_type", "saleTitleType", "titleDescription", "title_description",
-        "titleDoc", "title_doc", "titleCode", "documentType", "td", "title",
+        "titleDoc", "title_doc", "titleGroupDescription", "titleCode", "documentType", "td",
     ],
     "odometer": ["odometer", "odometerReading", "odometer_reading", "mileage", "miles", "orr"],
     "current_bid": [
         "currentBid", "current_bid", "highBid", "high_bid", "bid", "currentPrice", "hb", "price",
     ],
-    "buy_now": ["buyNow", "buy_now", "buyNowPrice", "buy_now_price", "buyItNowPrice", "bnp"],
+    "buy_now": [
+        "buyNowPrice", "buy_now_price", "buyTodayBid", "buyItNowPrice", "buyNow", "buy_now",
+        "bnp",
+    ],
     "sale_date": [
         "saleDate", "sale_date", "auctionDate", "auction_date", "auctionDateTime",
         "saleDateTime", "liveDate", "ad",
     ],
     "location": [
-        "location", "saleLocation", "sale_location", "yardName", "yard_name", "branch",
-        "branchName", "auctionLocation", "yn",
+        "location", "location.name", "saleLocation", "sale_location", "yardName", "yard_name",
+        "branch", "branchName", "auctionLocation", "yn",
     ],
     "url": ["url", "lotUrl", "lot_url", "link", "detailUrl", "detail_url", "listingUrl"],
     "image_url": [
         "imageUrl", "image_url", "image", "images", "imageUrls", "image_urls", "photos",
-        "thumbnail", "thumbnailUrl", "tims",
+        "thumbnail", "thumbnailUrl", "thumbnail_image", "lotImages", "tims",
     ],
+    # Appended to the model when present, e.g. "ACCORD" + "EX" -> "ACCORD EX"
+    "trim": ["series", "trim", "trimLevel", "manufacturerTrim"],
 }  # fmt: skip
 
 _NUM_RE = re.compile(r"-?\d+(?:\.\d+)?")
@@ -134,12 +146,20 @@ def to_datetime(value: str | None) -> datetime | None:
     """Best-effort parse of a sale date string; None when unknown."""
     if not value:
         return None
-    s = value.strip().replace("Z", "+00:00")
+    # IAAI uses narrow/no-break spaces, e.g. "12/1/2026 8:30:00\u202fAM +00:00"
+    s = " ".join(value.replace("\u202f", " ").replace("\xa0", " ").split()).replace("Z", "+00:00")
     try:
         dt = datetime.fromisoformat(s)
     except ValueError:
         dt = None
-        for fmt in ("%m/%d/%Y %I:%M %p", "%m/%d/%Y %H:%M", "%m/%d/%Y", "%Y-%m-%d %H:%M:%S"):
+        for fmt in (
+            "%m/%d/%Y %I:%M:%S %p %z",
+            "%m/%d/%Y %I:%M:%S %p",
+            "%m/%d/%Y %I:%M %p",
+            "%m/%d/%Y %H:%M",
+            "%m/%d/%Y",
+            "%Y-%m-%d %H:%M:%S",
+        ):
             try:
                 dt = datetime.strptime(s, fmt)
                 break
@@ -159,18 +179,23 @@ def normalize_record(source: str, record: dict[str, Any]) -> Lot | None:
         return None
     vin = _to_str(_pick(record, "vin"))
     year = _to_int(_pick(record, "year"))
+    model = _to_str(_pick(record, "model"))
+    trim = _to_str(_pick(record, "trim"))
+    if model and trim and trim.lower() not in model.lower():
+        model = f"{model} {trim}"
+    buy_now = parse_number(_pick(record, "buy_now"))
     return Lot(
         source=source,
         lot_id=lot_id,
         vin=clean_vin(vin) or None,
         year=year if year and 1900 < year < 2100 else None,
         make=_to_str(_pick(record, "make")),
-        model=_to_str(_pick(record, "model")),
+        model=model,
         damage=_to_str(_pick(record, "damage")),
         title_type=_to_str(_pick(record, "title_type")),
         odometer=_to_int(_pick(record, "odometer")),
         current_bid=parse_number(_pick(record, "current_bid")),
-        buy_now=parse_number(_pick(record, "buy_now")),
+        buy_now=buy_now if buy_now and buy_now > 0 else None,  # 0 = no buy-now offer
         sale_date=parse_sale_date(_pick(record, "sale_date")),
         location=_to_str(_pick(record, "location")),
         url=_to_str(_pick(record, "url")),

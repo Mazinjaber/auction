@@ -21,7 +21,7 @@ def load(name):
 def test_copart_sample():
     lot = normalize_record("copart", load("copart_item_readme_sample.json"))
     assert lot.lot_id == "77830394"
-    assert (lot.year, lot.make, lot.model) == (2018, "KIA", "SORENTO")
+    assert (lot.year, lot.make, lot.model) == (2018, "KIA", "SORENTO LX")  # + series
     assert lot.vin == "5XYPG4A32JG******"
     assert lot.title_type == "SALVAGE TITLE"
     assert lot.damage == "REAR END"
@@ -55,3 +55,46 @@ async def test_masked_sample_flows_through_search_as_partial_match():
     assert res.lots[0].vin_match == "partial"
     # a different car with the same first 11 chars is still filtered by visible chars only,
     # which is why the UI labels these "partial VIN".
+
+
+# --- Real items captured in Phase 3 (2026-12-01) ------------------------------
+
+
+def test_real_copart_item_memo23():
+    lot = normalize_record("copart", load("copart_item.json"))
+    assert lot.key == "copart:26503690"
+    assert lot.vin == "1G1RD6S52GU******"
+    assert (lot.year, lot.make, lot.model) == (2016, "CHEVROLET", "VOLT")
+    assert lot.damage == "FRONT END"
+    assert lot.odometer == 84454
+    assert lot.current_bid == 0 and lot.buy_now is None  # buyTodayBid 0 = no buy-now
+    assert lot.location == "CA - SAN DIEGO"
+    assert lot.url == "https://www.copart.com/lot/26503690"
+    assert lot.image_url.startswith("https://c-static.copart.com/")
+
+
+def test_real_iaai_item_crawloop():
+    lot = normalize_record("iaai", load("iaai_item.json"))
+    assert lot.key == "iaai:46548641"  # stock number, what IAAI shows buyers
+    assert lot.vin == "7FCTGAAA7NN******"
+    assert (lot.year, lot.make, lot.model) == (2022, "RIVIAN", "R1T ADVENTURE")
+    assert lot.title_type == "Salvage"  # not the vehicle "title" text
+    assert lot.damage == "REAR"
+    assert lot.sale_date.startswith("2026-12-01T14:30:00")
+    assert lot.location == "Dayton (OH)"
+    assert lot.buy_now is None  # buyNow: false
+    assert lot.url == "https://www.iaai.com/VehicleDetail/47049075~US"
+    assert lot.image_url.startswith("https://vis.iaai.com/")
+
+
+def test_iaai_narrow_space_date():
+    from app.normalize import parse_sale_date
+
+    assert parse_sale_date("12/1/2026 8:30:00 AM +00:00") == "2026-12-01T08:30:00+00:00"
+
+
+def test_real_items_match_through_search_filter():
+    from app.vin import vin_matches
+
+    assert vin_matches("1G1RD6S52GU123456", load("copart_item.json")["maskedVIN"])
+    assert not vin_matches("1G1RD6S52GA123456", load("copart_item.json")["maskedVIN"])
