@@ -18,5 +18,9 @@ class Provider(ABC):
     async def search(self, vin: str) -> list[Lot]:
         """Return every lot this source has for `vin` (may include masked VINs)."""
 
+    async def search_keywords(self, query: str) -> list[Lot]:
+        """Free-text search (e.g. "2018 honda accord"). Optional; default: unsupported."""
+        raise ProviderError(f"{self.name}: keyword search not supported")
+
     async def aclose(self) -> None:  # noqa: B027 - optional hook, default is a no-op
         """Release network resources."""

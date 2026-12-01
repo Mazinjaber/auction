@@ -1,5 +1,5 @@
 from app.providers.mock import MockProvider
-from tests.conftest import DEMO_VIN
+from tests.conftest import DEMO_VIN, WEBHOOK, signup
 
 
 def test_health(client):
@@ -71,6 +71,7 @@ def test_failed_source_is_not_cached(make_client, settings, monkeypatch):
 
     monkeypatch.setattr(MockProvider, "search", boom)
     c = make_client(settings)
+    c.headers.update(signup(c))
     first = c.get("/api/search", params={"vin": DEMO_VIN}).json()
     assert first["sources"][0]["ok"] is False and first["found"] == 0
     assert c.get("/api/search", params={"vin": DEMO_VIN}).json()["cached"] is False
@@ -92,6 +93,8 @@ def test_watchlist_crud(client):
 
 
 def test_check_now_creates_sighting_and_alerts_once(client, http_mock):
+    r = client.patch("/api/me", json={"alert_webhook_url": WEBHOOK})
+    assert r.status_code == 200 and r.json()["alert_webhook_url"] == WEBHOOK
     client.post("/api/watchlist", json={"vin": DEMO_VIN})
     r = client.post("/api/watchlist/check")
     assert r.json() == {"new_lots_per_vin": {DEMO_VIN: 1}}
@@ -107,11 +110,16 @@ def test_check_now_creates_sighting_and_alerts_once(client, http_mock):
     assert len(hist) == 1 and hist[0]["first_seen"]
 
 
-def test_api_key_enforced(make_client, settings):
+def test_api_key_is_admin_override(make_client, settings):
     c = make_client(settings.model_copy(update={"api_key": "s3cret"}))
-    assert c.get("/api/watchlist").status_code == 401
+    assert c.get("/api/watchlist").status_code == 401  # login required
     assert c.get("/api/watchlist", headers={"X-API-Key": "wrong"}).status_code == 401
-    assert c.get("/api/watchlist", headers={"X-API-Key": "s3cret"}).status_code == 200
+    r = c.get("/api/me", headers={"X-API-Key": "s3cret"})
+    assert r.status_code == 200 and r.json()["user"]["is_admin"] is True
     assert c.get("/api/search", params={"vin": DEMO_VIN}).status_code == 401
     assert c.get("/health").status_code == 200  # health stays public
     assert c.get("/").status_code == 200
+
+
+def test_api_key_ignored_when_not_configured(anon_client):
+    assert anon_client.get("/api/me", headers={"X-API-Key": ""}).status_code == 401

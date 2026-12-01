@@ -71,6 +71,13 @@
   .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,.35);
     border-top-color: #fff; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
   @keyframes spin { to { transform: rotate(360deg); } }
+  .stack { display: grid; gap: 8px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .grid2 input { min-width: 0; width: 100%; background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 10px; padding: 12px; font-size: 16px; }
+  input[type=email], input[type=number] { background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 10px; padding: 12px; font-size: 16px; min-width: 0; }
+  [hidden] { display: none !important; }
   @media (max-width: 420px) {
     .card { grid-template-columns: 1fr; }
     .card img { width: 100%; height: 180px; }
@@ -83,40 +90,94 @@
 <main>
   <header class="top">
     <h1>🔎 Auction VIN Finder</h1>
-    <span class="muted" id="sourcesInfo"></span>
+    <div class="row" style="align-items:center;gap:6px">
+      <span id="planBadge" class="pill" hidden></span>
+      <button id="logoutBtn" class="small" type="button" hidden>Log out</button>
+    </div>
   </header>
 
-  <section class="panel">
-    <form id="searchForm" class="row" autocomplete="off">
-      <input id="vin" type="text" inputmode="text" maxlength="25" placeholder="Enter 17-character VIN" aria-label="VIN" spellcheck="false" autocapitalize="characters">
-      <button id="searchBtn" class="primary" type="submit">Search all</button>
-      <button id="watchBtn" type="button">Watch</button>
+  <!-- Logged-out view -->
+  <section id="authView" class="panel" hidden>
+    <h2 style="margin-top:0">Log in or create a free account</h2>
+    <form id="authForm" class="stack" autocomplete="on">
+      <input id="email" type="email" placeholder="Email" autocomplete="email" required>
+      <input id="password" type="password" placeholder="Password (8+ characters)" autocomplete="current-password" minlength="8" required>
+      <div class="row">
+        <button id="loginBtn" class="primary" type="submit">Log in</button>
+        <button id="signupBtn" type="button">Create account</button>
+      </div>
     </form>
-    <div class="hint">Searches every enabled auction at once. Try the demo VIN <a href="#" id="demoLink" class="mono" style="color:var(--accent)">1HGCM82633A004352</a>.</div>
-    <div id="msg"></div>
+    <div class="hint">Free plan: 3 watched VINs and 10 searches a day. Pro: unlimited + saved searches.</div>
+    <div id="authMsg"></div>
   </section>
 
-  <section id="results"></section>
+  <!-- Logged-in view -->
+  <div id="appView" hidden>
+    <section class="panel">
+      <form id="searchForm" class="row" autocomplete="off">
+        <input id="vin" type="text" inputmode="text" maxlength="25" placeholder="Enter 17-character VIN" aria-label="VIN" spellcheck="false" autocapitalize="characters">
+        <button id="searchBtn" class="primary" type="submit">Search all</button>
+        <button id="watchBtn" type="button">Watch</button>
+      </form>
+      <div class="hint">Searches every enabled auction at once. Try the demo VIN <a href="#" id="demoLink" class="mono" style="color:var(--accent)">1HGCM82633A004352</a>. <span id="usageInfo"></span></div>
+      <div id="msg"></div>
+    </section>
 
-  <h2>Watchlist</h2>
-  <details class="panel" id="wlDetails">
-    <summary><span>Watched VINs <span id="wlCount" class="muted"></span></span></summary>
-    <div style="margin-top:10px" id="wlList"><div class="empty">Loading…</div></div>
-    <div class="row" style="margin-top:10px">
-      <button id="checkBtn" class="small" type="button">Check now</button>
-      <button id="refreshWl" class="small" type="button">Refresh</button>
-    </div>
-    <div id="wlMsg"></div>
-  </details>
+    <section id="results"></section>
 
-  <h2>Settings</h2>
+    <h2>Watchlist</h2>
+    <details class="panel" id="wlDetails">
+      <summary><span>Watched VINs <span id="wlCount" class="muted"></span></span></summary>
+      <div style="margin-top:10px" id="wlList"><div class="empty">Loading…</div></div>
+      <div class="row" style="margin-top:10px">
+        <button id="checkBtn" class="small" type="button">Check now</button>
+        <button id="refreshWl" class="small" type="button">Refresh</button>
+      </div>
+      <div id="wlMsg"></div>
+    </details>
+
+    <h2>Saved searches <span class="pill" style="vertical-align:1px">Pro</span></h2>
+    <details class="panel" id="ssDetails">
+      <summary><span>Alert me when a matching car is listed <span id="ssCount" class="muted"></span></span></summary>
+      <form id="ssForm" class="grid2" style="margin-top:10px" autocomplete="off">
+        <input id="ssMake" type="text" placeholder="Make (e.g. Honda)" required maxlength="60">
+        <input id="ssModel" type="text" placeholder="Model (optional)" maxlength="60">
+        <input id="ssYearMin" type="number" placeholder="Year from" min="1900" max="2100" inputmode="numeric">
+        <input id="ssYearMax" type="number" placeholder="Year to" min="1900" max="2100" inputmode="numeric">
+        <input id="ssMaxBid" type="number" placeholder="Max bid $" min="0" inputmode="numeric">
+        <button class="primary" type="submit">Save search</button>
+      </form>
+      <div id="ssMsg"></div>
+      <div style="margin-top:10px" id="ssList"></div>
+      <div id="ssResults"></div>
+    </details>
+
+    <h2>Account</h2>
+    <details class="panel" id="acctDetails">
+      <summary><span id="acctEmail">Account</span></summary>
+      <div style="margin-top:10px" id="planInfo"></div>
+      <div class="row" style="margin-top:10px">
+        <button id="upgradeBtn" class="primary small" type="button" hidden>Upgrade to Pro</button>
+        <button id="portalBtn" class="small" type="button" hidden>Manage billing</button>
+      </div>
+      <div style="margin-top:14px;font-weight:600">Alert webhook</div>
+      <div class="row" style="margin-top:6px">
+        <input id="webhookUrl" type="text" placeholder="https://discord.com/api/webhooks/… or Slack URL" autocomplete="off">
+        <button id="saveWebhook" class="small" type="button">Save</button>
+      </div>
+      <div class="hint">New-listing alerts go here (Discord or Slack). Email alerts go to your account email when the server has email set up.</div>
+      <div id="acctMsg"></div>
+    </details>
+  </div>
+
+  <h2>Admin</h2>
   <details class="panel">
-    <summary><span>API key</span></summary>
+    <summary><span>Admin API key</span></summary>
     <div class="row" style="margin-top:10px">
-      <input id="apiKey" type="password" placeholder="X-API-Key (only if the server requires one)" autocomplete="off">
+      <input id="apiKey" type="password" placeholder="X-API-Key (admin only)" autocomplete="off">
       <button id="saveKey" class="small" type="button">Save</button>
     </div>
-    <div class="hint">Stored only in this browser.</div>
+    <div class="hint">Optional. Lets the server owner act as the admin account. Stored only in this browser.</div>
   </details>
 </main>
 
@@ -125,6 +186,8 @@
   "use strict";
   const $ = (id) => document.getElementById(id);
   const KEY_STORAGE = "avf_api_key";
+  const TOKEN_STORAGE = "avf_token";
+  let me = null;
 
   // ---- helpers -----------------------------------------------------------
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -133,6 +196,8 @@
   const miles = (v) => (v === null || v === undefined) ? "—" : Number(v).toLocaleString() + " mi";
   const fmtDate = (s) => { if (!s) return "—"; const d = new Date(s); return isNaN(d) ? String(s) : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }); };
   const cleanVin = (s) => String(s || "").toUpperCase().replace(/[\s-]+/g, "");
+  const numOrNull = (v) => (v === "" || v === null || v === undefined) ? null : Number(v);
+  const limitText = (used, limit) => limit < 0 ? `${used} (unlimited)` : `${used}/${limit}`;
 
   const storage = {
     get(k) { try { return localStorage.getItem(k) || ""; } catch { return ""; } },
@@ -142,7 +207,9 @@
   async function api(path, opts = {}) {
     const headers = { ...(opts.headers || {}) };
     const key = storage.get(KEY_STORAGE);
+    const token = storage.get(TOKEN_STORAGE);
     if (key) headers["X-API-Key"] = key;
+    if (token) headers["Authorization"] = `Bearer ${token}`;
     if (opts.body) headers["Content-Type"] = "application/json";
     const res = await fetch(path, { ...opts, headers });
     let data = null;
@@ -152,16 +219,68 @@
       if (Array.isArray(detail)) detail = detail.map((d) => d.msg).join("; ");
       const err = new Error(detail || `Request failed (${res.status})`);
       err.status = res.status;
+      if (res.status === 401 && !path.startsWith("/api/auth/")) showLoggedOut("Your session ended. Please log in again.");
       throw err;
     }
     return data;
   }
 
   function showMsg(el, text, kind = "err") { el.innerHTML = text ? `<div class="msg ${kind}">${esc(text)}</div>` : ""; }
+  function upgradeHint(e) { return (e.status === 402 || e.status === 429) && me && me.billing_enabled ? " Use “Upgrade to Pro” under Account." : ""; }
 
   function setBusy(btn, busy, label) {
+    if (!btn.dataset.label) btn.dataset.label = btn.textContent;
     btn.disabled = busy;
-    btn.innerHTML = busy ? `<span class="spinner"></span>${esc(label)}` : esc(btn.dataset.label || label);
+    btn.innerHTML = busy ? `<span class="spinner"></span>${esc(label)}` : esc(btn.dataset.label);
+  }
+
+  // ---- auth / account ----------------------------------------------------
+  function showLoggedOut(message) {
+    me = null;
+    storage.set(TOKEN_STORAGE, "");
+    $("authView").hidden = false; $("appView").hidden = true;
+    $("planBadge").hidden = true; $("logoutBtn").hidden = true;
+    showMsg($("authMsg"), message || "", "warn");
+  }
+
+  async function loadMe() {
+    try {
+      me = await api("/api/me");
+    } catch (e) {
+      if (e.status !== 401) showMsg($("authMsg"), e.message);
+      return false;
+    }
+    const u = me.user, use = me.usage, lim = use.limits;
+    $("authView").hidden = true; $("appView").hidden = false;
+    $("logoutBtn").hidden = !storage.get(TOKEN_STORAGE);
+    $("planBadge").hidden = false;
+    $("planBadge").textContent = u.is_admin ? "ADMIN" : u.plan.toUpperCase();
+    $("planBadge").className = "pill " + (u.plan === "pro" || u.is_admin ? "ok" : "");
+    $("acctEmail").textContent = u.email;
+    $("usageInfo").textContent = `Searches today: ${limitText(use.searches_today, lim.searches_per_day)}.`;
+    $("planInfo").innerHTML = `Plan: <b>${esc(u.plan)}</b>${u.subscription_status ? ` (${esc(u.subscription_status)})` : ""}<br>
+      <span class="muted">Searches today ${esc(limitText(use.searches_today, lim.searches_per_day))} ·
+      Watched ${esc(limitText(use.watched, lim.max_watched))} ·
+      Saved searches ${esc(lim.max_saved_searches === 0 ? "Pro only" : limitText(use.saved_searches, lim.max_saved_searches))}</span>`;
+    $("upgradeBtn").hidden = !(me.billing_enabled && u.plan !== "pro" && !u.is_admin);
+    $("portalBtn").hidden = !(me.billing_enabled && u.has_billing);
+    if (document.activeElement !== $("webhookUrl")) $("webhookUrl").value = u.alert_webhook_url || "";
+    return true;
+  }
+
+  async function authSubmit(kind) {
+    const email = $("email").value.trim(), password = $("password").value;
+    if (!email || password.length < 8) { showMsg($("authMsg"), "Enter your email and a password of at least 8 characters."); return; }
+    const btn = kind === "signup" ? $("signupBtn") : $("loginBtn");
+    setBusy(btn, true, kind === "signup" ? "Creating…" : "Logging in…");
+    try {
+      const r = await api(`/api/auth/${kind}`, { method: "POST", body: JSON.stringify({ email, password }) });
+      storage.set(TOKEN_STORAGE, r.access_token);
+      $("password").value = "";
+      showMsg($("authMsg"), "");
+      await startApp();
+    } catch (e) { showMsg($("authMsg"), e.message); }
+    finally { setBusy(btn, false); }
   }
 
   // ---- rendering ---------------------------------------------------------
@@ -191,13 +310,16 @@
     </article>`;
   }
 
+  function sourcePills(sources) {
+    return (sources || []).map((s) => s.ok
+      ? `<span class="pill ok" title="${esc(s.seconds)}s">● ${esc(s.source)} · ${esc(s.count)}</span>`
+      : `<span class="pill bad" title="${esc(s.error || "error")}">● ${esc(s.source)} · error</span>`).join("");
+  }
+
   function renderResults(data) {
     const v = data.vehicle || {};
     const title = [v.year, v.make, v.model, v.trim].filter(Boolean).join(" ") || data.vin;
     const sub = [v.body, v.drive, v.engine_liters ? Number(v.engine_liters).toFixed(1) + "L" : null, v.cylinders ? v.cylinders + " cyl" : null, v.fuel, v.plant_country].filter(Boolean).join(" · ");
-    const pills = (data.sources || []).map((s) => s.ok
-      ? `<span class="pill ok" title="${esc(s.seconds)}s">● ${esc(s.source)} · ${esc(s.count)}</span>`
-      : `<span class="pill bad" title="${esc(s.error || "error")}">● ${esc(s.source)} · error</span>`).join("");
     const newKeys = new Set(data.new_lot_keys || []);
     const currentKeys = new Set((data.lots || []).map((l) => l.key));
     const past = (data.history || []).filter((h) => !currentKeys.has(h.key));
@@ -209,9 +331,9 @@
         <div class="sub"><span class="mono">${esc(data.vin)}</span>${sub ? " · " + esc(sub) : ""}</div>
         ${v.nhtsa_note ? `<div class="hint">NHTSA: ${esc(v.nhtsa_note)}</div>` : ""}
         ${data.vin_warning ? `<div class="msg warn">⚠ ${esc(data.vin_warning)}</div>` : ""}
-        <div class="pills">${pills || `<span class="pill bad">No sources enabled</span>`}
+        <div class="pills">${sourcePills(data.sources) || `<span class="pill bad">No sources enabled</span>`}
           ${data.cached ? `<span class="pill" title="Cached at ${esc(fmtDate(data.cached_at))}">cached</span>` : ""}</div>
-        ${failed.length ? `<div class="hint">Some sources failed — hover/tap the red pill for details. Results from the others are shown.</div>` : ""}
+        ${failed.length ? `<div class="hint">Some sources failed — tap the red pill for details. Results from the others are shown.</div>` : ""}
       </div>
       <h2>Listings (${esc((data.lots || []).length)})</h2>
       <div class="cards">${(data.lots || []).map((l) => lotCard(l, newKeys.has(l.key))).join("") || `<div class="empty panel">No current listings found for this VIN.</div>`}</div>
@@ -219,7 +341,7 @@
     `;
   }
 
-  // ---- actions -----------------------------------------------------------
+  // ---- search / watchlist ------------------------------------------------
   async function doSearch(fresh = false) {
     const vin = cleanVin($("vin").value);
     $("vin").value = vin;
@@ -231,10 +353,11 @@
       const data = await api(`/api/search?vin=${encodeURIComponent(vin)}${fresh ? "&fresh=true" : ""}`);
       renderResults(data);
       try { history.replaceState(null, "", `?vin=${encodeURIComponent(vin)}`); } catch { /* ignore */ }
+      loadMe();
     } catch (e) {
       $("results").innerHTML = "";
-      showMsg($("msg"), e.status === 401 ? "Unauthorized: set your API key in Settings below." : e.message);
-    } finally { setBusy($("searchBtn"), false, "Search all"); }
+      showMsg($("msg"), e.message + upgradeHint(e));
+    } finally { setBusy($("searchBtn"), false); }
   }
 
   async function addWatch() {
@@ -243,8 +366,8 @@
     try {
       await api("/api/watchlist", { method: "POST", body: JSON.stringify({ vin }) });
       showMsg($("msg"), `Watching ${vin}. You'll be alerted when a new listing appears.`, "ok");
-      loadWatchlist();
-    } catch (e) { showMsg($("msg"), e.message, e.status === 409 ? "warn" : "err"); }
+      loadWatchlist(); loadMe();
+    } catch (e) { showMsg($("msg"), e.message + upgradeHint(e), e.status === 409 ? "warn" : "err"); }
   }
 
   async function loadWatchlist() {
@@ -259,16 +382,13 @@
           </div>
           <button class="small" data-remove="${esc(w.vin)}" type="button">Remove</button>
         </div>`).join("") : `<div class="empty">No watched VINs yet.</div>`;
-    } catch (e) {
-      $("wlList").innerHTML = `<div class="empty">${esc(e.status === 401 ? "Set your API key to see the watchlist." : e.message)}</div>`;
-    }
+    } catch (e) { $("wlList").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
   }
 
   $("wlList").addEventListener("click", async (ev) => {
     const rm = ev.target.closest("[data-remove]");
     if (rm) {
-      const vin = rm.dataset.remove;
-      try { await api(`/api/watchlist/${encodeURIComponent(vin)}`, { method: "DELETE" }); loadWatchlist(); }
+      try { await api(`/api/watchlist/${encodeURIComponent(rm.dataset.remove)}`, { method: "DELETE" }); loadWatchlist(); loadMe(); }
       catch (e) { showMsg($("wlMsg"), e.message); }
       return;
     }
@@ -276,37 +396,115 @@
     if (pick) { $("vin").value = pick.dataset.vin; doSearch(); window.scrollTo({ top: 0, behavior: "smooth" }); }
   });
 
-  $("checkBtn").dataset.label = "Check now";
   $("checkBtn").addEventListener("click", async () => {
     setBusy($("checkBtn"), true, "Checking…");
     try {
       const r = await api("/api/watchlist/check", { method: "POST" });
       const total = Object.values(r.new_lots_per_vin || {}).reduce((a, b) => a + b, 0);
       showMsg($("wlMsg"), total ? `${total} new listing(s) found — alerts sent.` : "No new listings.", total ? "ok" : "warn");
-      loadWatchlist();
-    } catch (e) { showMsg($("wlMsg"), e.message); }
-    finally { setBusy($("checkBtn"), false, "Check now"); }
+      loadWatchlist(); loadMe();
+    } catch (e) { showMsg($("wlMsg"), e.message + upgradeHint(e)); }
+    finally { setBusy($("checkBtn"), false); }
   });
 
-  $("searchBtn").dataset.label = "Search all";
+  // ---- saved searches ----------------------------------------------------
+  function ssLabel(s) {
+    const years = s.year_min || s.year_max ? `${s.year_min || "…"}–${s.year_max || "…"} ` : "";
+    return `${years}${s.make}${s.model ? " " + s.model : ""}${s.max_bid !== null && s.max_bid !== undefined ? ` · max ${money(s.max_bid)}` : ""}`;
+  }
+
+  async function loadSaved() {
+    try {
+      const items = await api("/api/saved-searches");
+      $("ssCount").textContent = items.length ? `(${items.length})` : "";
+      $("ssList").innerHTML = items.map((s) => `
+        <div class="wl-item">
+          <div><div>${esc(ssLabel(s))}</div><div class="muted">checked: ${esc(s.last_checked_at ? fmtDate(s.last_checked_at) : "never")}</div></div>
+          <div class="row" style="flex-wrap:nowrap">
+            <button class="small" data-run="${esc(s.id)}" type="button">Run now</button>
+            <button class="small" data-del="${esc(s.id)}" type="button">Delete</button>
+          </div>
+        </div>`).join("");
+    } catch (e) { $("ssList").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  }
+
+  $("ssForm").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const body = {
+      make: $("ssMake").value.trim(), model: $("ssModel").value.trim() || null,
+      year_min: numOrNull($("ssYearMin").value), year_max: numOrNull($("ssYearMax").value),
+      max_bid: numOrNull($("ssMaxBid").value),
+    };
+    try {
+      await api("/api/saved-searches", { method: "POST", body: JSON.stringify(body) });
+      $("ssForm").reset();
+      showMsg($("ssMsg"), "Saved. Tap “Run now” to see current matches; you'll be alerted about new ones.", "ok");
+      loadSaved(); loadMe();
+    } catch (e) { showMsg($("ssMsg"), e.message + upgradeHint(e)); }
+  });
+
+  $("ssList").addEventListener("click", async (ev) => {
+    const del = ev.target.closest("[data-del]");
+    const run = ev.target.closest("[data-run]");
+    if (del) {
+      try { await api(`/api/saved-searches/${encodeURIComponent(del.dataset.del)}`, { method: "DELETE" }); $("ssResults").innerHTML = ""; loadSaved(); loadMe(); }
+      catch (e) { showMsg($("ssMsg"), e.message); }
+    } else if (run) {
+      setBusy(run, true, "Running…");
+      $("ssResults").innerHTML = `<div class="empty">Searching auctions…</div>`;
+      try {
+        const r = await api(`/api/saved-searches/${encodeURIComponent(run.dataset.run)}/run`, { method: "POST" });
+        $("ssResults").innerHTML = `<div class="pills" style="margin:10px 0">${sourcePills(r.sources)}</div>
+          <div class="cards">${(r.matches || []).map((l) => lotCard(l, false)).join("") || `<div class="empty">No matches right now.</div>`}</div>`;
+        loadSaved(); loadMe();
+      } catch (e) { $("ssResults").innerHTML = ""; showMsg($("ssMsg"), e.message + upgradeHint(e)); }
+      finally { setBusy(run, false); }
+    }
+  });
+
+  // ---- billing / settings ------------------------------------------------
+  async function goBilling(path, btn) {
+    setBusy(btn, true, "Opening…");
+    try { const r = await api(path, { method: "POST" }); window.location.href = r.url; }
+    catch (e) { showMsg($("acctMsg"), e.message); setBusy(btn, false); }
+  }
+  $("upgradeBtn").addEventListener("click", () => goBilling("/api/billing/checkout", $("upgradeBtn")));
+  $("portalBtn").addEventListener("click", () => goBilling("/api/billing/portal", $("portalBtn")));
+
+  $("saveWebhook").addEventListener("click", async () => {
+    try {
+      await api("/api/me", { method: "PATCH", body: JSON.stringify({ alert_webhook_url: $("webhookUrl").value.trim() }) });
+      showMsg($("acctMsg"), "Alert webhook saved.", "ok");
+    } catch (e) { showMsg($("acctMsg"), e.message); }
+  });
+
   $("searchForm").addEventListener("submit", (ev) => { ev.preventDefault(); doSearch(); });
   $("watchBtn").addEventListener("click", addWatch);
   $("refreshWl").addEventListener("click", loadWatchlist);
   $("demoLink").addEventListener("click", (ev) => { ev.preventDefault(); $("vin").value = "1HGCM82633A004352"; doSearch(); });
+  $("authForm").addEventListener("submit", (ev) => { ev.preventDefault(); authSubmit("login"); });
+  $("signupBtn").addEventListener("click", () => authSubmit("signup"));
+  $("logoutBtn").addEventListener("click", () => { showLoggedOut("You're logged out."); });
   $("apiKey").value = storage.get(KEY_STORAGE);
-  $("saveKey").addEventListener("click", () => {
+  $("saveKey").addEventListener("click", async () => {
     storage.set(KEY_STORAGE, $("apiKey").value.trim());
-    showMsg($("msg"), "API key saved in this browser.", "ok");
-    loadWatchlist();
+    if (!(await startApp())) showMsg($("authMsg"), "API key saved, but it was not accepted.", "warn");
   });
 
-  fetch("/health").then((r) => r.json()).then((h) => {
-    $("sourcesInfo").textContent = h.sources && h.sources.length ? "Sources: " + h.sources.join(", ") : "No sources enabled";
-  }).catch(() => {});
+  async function startApp() {
+    if (!storage.get(TOKEN_STORAGE) && !storage.get(KEY_STORAGE)) { showLoggedOut(); return false; }
+    if (!(await loadMe())) { showLoggedOut(); return false; }
+    loadWatchlist(); loadSaved();
+    const params = new URLSearchParams(location.search);
+    const billing = params.get("billing");
+    if (billing === "success") showMsg($("msg"), "Thanks! Your Pro plan is active (it can take a few seconds to show).", "ok");
+    if (billing === "cancel") showMsg($("msg"), "Checkout cancelled. You're still on the free plan.", "warn");
+    const initial = params.get("vin");
+    if (initial) { $("vin").value = initial; doSearch(); }
+    return true;
+  }
 
-  loadWatchlist();
-  const initial = new URLSearchParams(location.search).get("vin");
-  if (initial) { $("vin").value = initial; doSearch(); }
+  startApp();
 })();
 </script>
 </body>

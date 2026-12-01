@@ -3,26 +3,30 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import logging
-import secrets
-from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
-from sqlalchemy import select
+from pydantic import BaseModel, Field, model_validator
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app import auth, billing
 from app.aggregator import search_all
+from app.auth import current_user, get_app_settings, get_session
 from app.cache import get_cached, set_cached
 from app.config import Settings, get_settings
 from app.db import (
+    SavedSearch,
+    User,
     WatchedVin,
     history_for,
     make_engine,
@@ -31,32 +35,15 @@ from app.db import (
     run_migrations,
 )
 from app.decoder import decode_vin
+from app.models import Lot
+from app.plans import ensure_can_add, ensure_search_quota, limits_for, log_search, usage
 from app.registry import build_providers
+from app.saved_searches import run_saved_searches
 from app.vin import clean_vin, validate_vin
 from app.watcher import check_watchlist, job_kwargs
 
 log = logging.getLogger("app")
 STATIC_DIR = Path(__file__).parent / "static"
-
-
-# --- dependencies --------------------------------------------------------------
-
-
-def get_app_settings(request: Request) -> Settings:
-    return request.app.state.settings
-
-
-def get_session(request: Request) -> Iterator[Session]:
-    with request.app.state.session_factory() as session:
-        yield session
-
-
-def require_api_key(
-    request: Request, x_api_key: str | None = Header(default=None, alias="X-API-Key")
-) -> None:
-    expected = request.app.state.settings.api_key
-    if expected and not (x_api_key and secrets.compare_digest(x_api_key, expected)):
-        raise HTTPException(status_code=401, detail="Missing or invalid X-API-Key header.")
 
 
 # --- schemas -------------------------------------------------------------------
@@ -67,7 +54,25 @@ class WatchIn(BaseModel):
     note: str | None = Field(default=None, max_length=500)
 
 
-# --- app factory ---------------------------------------------------------------
+class MeUpdate(BaseModel):
+    alert_webhook_url: str | None = Field(default=None, max_length=500)
+
+
+class SavedSearchIn(BaseModel):
+    make: str = Field(min_length=1, max_length=60)
+    model: str | None = Field(default=None, max_length=60)
+    year_min: int | None = Field(default=None, ge=1900, le=2100)
+    year_max: int | None = Field(default=None, ge=1900, le=2100)
+    max_bid: float | None = Field(default=None, ge=0, le=10_000_000)
+
+    @model_validator(mode="after")
+    def _years(self) -> SavedSearchIn:
+        if self.year_min and self.year_max and self.year_min > self.year_max:
+            raise ValueError("year_min must be <= year_max")
+        return self
+
+
+# --- helpers -------------------------------------------------------------------
 
 
 def _check_validated(raw: str, settings: Settings) -> tuple[str, str | None]:
@@ -75,6 +80,25 @@ def _check_validated(raw: str, settings: Settings) -> tuple[str, str | None]:
     if not ok:
         raise HTTPException(status_code=422, detail=problem)
     return vin, problem
+
+
+def validate_webhook_url(url: str) -> str:
+    """Only public https URLs: stops users pointing alerts at internal services (SSRF)."""
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or not host:
+        raise HTTPException(status_code=422, detail="Webhook URL must start with https://")
+    if host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
+        raise HTTPException(status_code=422, detail="Webhook URL must be a public address.")
+    try:
+        if not ipaddress.ip_address(host).is_global:
+            raise HTTPException(status_code=422, detail="Webhook URL must be a public address.")
+    except ValueError:
+        pass  # a hostname, not an IP literal
+    return url
+
+
+# --- app factory ---------------------------------------------------------------
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -95,6 +119,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.http = httpx.AsyncClient(timeout=20)
         app.state.scheduler = None
         app.state.watch_lock = asyncio.Lock()  # manual + scheduled checks never overlap
+        app.state.saved_lock = asyncio.Lock()
         if not app.state.providers:
             log.warning("No auction sources enabled. Set APIFY_TOKEN or ENABLE_MOCK_PROVIDER=true.")
         if settings.enable_scheduler:
@@ -104,7 +129,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "interval",
                 minutes=settings.watch_interval_minutes,
                 args=[app],
-                **job_kwargs(),
+                **job_kwargs("watchlist"),
+            )
+            scheduler.add_job(
+                _run_saved_job,
+                "interval",
+                minutes=settings.saved_search_interval_minutes,
+                args=[app],
+                **job_kwargs("saved_searches"),
             )
             scheduler.start()
             app.state.scheduler = scheduler
@@ -119,7 +151,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await app.state.http.aclose()
             engine.dispose()
 
-    app = FastAPI(title=settings.app_name, version="0.2.0", lifespan=lifespan)
+    app = FastAPI(title=settings.app_name, version="0.4.0", lifespan=lifespan)
     app.state.settings = settings
 
     @app.get("/health")
@@ -130,28 +162,65 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def index() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html")
 
-    api = APIRouter(prefix="/api", dependencies=[Depends(require_api_key)])
+    api = APIRouter(prefix="/api")
+
+    # --- account ---------------------------------------------------------------
+
+    @api.get("/me")
+    def me(
+        user: User = Depends(current_user),
+        session: Session = Depends(get_session),
+        cfg: Settings = Depends(get_app_settings),
+    ) -> dict[str, Any]:
+        return {
+            "user": user.to_dict(),
+            "usage": usage(session, user, cfg),
+            "billing_enabled": bool(cfg.stripe_secret_key and cfg.stripe_price_id_pro),
+        }
+
+    @api.patch("/me")
+    def update_me(
+        body: MeUpdate,
+        user: User = Depends(current_user),
+        session: Session = Depends(get_session),
+    ) -> dict[str, Any]:
+        url = (body.alert_webhook_url or "").strip()
+        user.alert_webhook_url = validate_webhook_url(url) if url else None
+        session.commit()
+        return user.to_dict()
+
+    # --- search ----------------------------------------------------------------
 
     @api.get("/search")
     async def search(
         request: Request,
         vin: str = Query(..., max_length=40),
         fresh: bool = False,
+        user: User = Depends(current_user),
         session: Session = Depends(get_session),
         cfg: Settings = Depends(get_app_settings),
     ) -> dict[str, Any]:
         vin, warning = _check_validated(vin, cfg)
         if not fresh:
             cached = get_cached(session, vin, cfg.cache_minutes)
-            if cached:
-                return {**cached, "history": history_for(session, vin), "cached": True}
+            if cached:  # cached answers are free: they don't count toward the daily limit
+                lots = cached.get("lots", [])
+                new = record_sightings(session, user.id, vin, [Lot.from_dict(x) for x in lots])
+                return {
+                    **cached,
+                    "history": history_for(session, user.id, vin),
+                    "new_lot_keys": [lot.key for lot in new],
+                    "cached": True,
+                }
 
+        ensure_search_quota(session, user, cfg)
         providers = request.app.state.providers
         vehicle, result = await asyncio.gather(
             decode_vin(vin, client=request.app.state.http, timeout_s=cfg.nhtsa_timeout_s),
             search_all(providers, vin, cfg.search_timeout_s),
         )
-        new_lots = record_sightings(session, vin, result.lots)
+        log_search(session, user, vin)
+        new_lots = record_sightings(session, user.id, vin, result.lots)
         payload = {
             "vin": vin,
             "found": len(result.lots),
@@ -165,26 +234,41 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             set_cached(session, vin, payload)
         return {
             **payload,
-            "history": history_for(session, vin),
+            "history": history_for(session, user.id, vin),
             "new_lot_keys": [lot.key for lot in new_lots],
             "cached": False,
         }
 
+    # --- watchlist -------------------------------------------------------------
+
     @api.get("/watchlist")
-    async def list_watchlist(session: Session = Depends(get_session)) -> list[dict[str, Any]]:
-        rows = session.scalars(select(WatchedVin).order_by(WatchedVin.created_at.desc()))
+    def list_watchlist(
+        user: User = Depends(current_user), session: Session = Depends(get_session)
+    ) -> list[dict[str, Any]]:
+        rows = session.scalars(
+            select(WatchedVin)
+            .where(WatchedVin.user_id == user.id)
+            .order_by(WatchedVin.created_at.desc())
+        )
         return [row.to_dict() for row in rows]
 
     @api.post("/watchlist", status_code=201)
-    async def add_watch(
+    def add_watch(
         body: WatchIn,
+        user: User = Depends(current_user),
         session: Session = Depends(get_session),
         cfg: Settings = Depends(get_app_settings),
     ) -> dict[str, Any]:
         vin, _ = _check_validated(body.vin, cfg)
-        if session.scalar(select(WatchedVin).where(WatchedVin.vin == vin)):
-            raise HTTPException(status_code=409, detail=f"{vin} is already on the watchlist.")
-        row = WatchedVin(vin=vin, note=(body.note or "").strip() or None)
+        if session.scalar(
+            select(WatchedVin).where(WatchedVin.user_id == user.id, WatchedVin.vin == vin)
+        ):
+            raise HTTPException(status_code=409, detail=f"{vin} is already on your watchlist.")
+        count = session.scalar(
+            select(func.count(WatchedVin.id)).where(WatchedVin.user_id == user.id)
+        )
+        ensure_can_add(count, limits_for(user, cfg).max_watched, "watched VINs", user.plan)
+        row = WatchedVin(user_id=user.id, vin=vin, note=(body.note or "").strip() or None)
         session.add(row)
         try:
             session.commit()
@@ -194,24 +278,125 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return row.to_dict()
 
     @api.delete("/watchlist/{vin}", status_code=204)
-    async def remove_watch(vin: str, session: Session = Depends(get_session)) -> None:
-        row = session.scalar(select(WatchedVin).where(WatchedVin.vin == clean_vin(vin)))
+    def remove_watch(
+        vin: str, user: User = Depends(current_user), session: Session = Depends(get_session)
+    ) -> None:
+        row = session.scalar(
+            select(WatchedVin).where(
+                WatchedVin.user_id == user.id, WatchedVin.vin == clean_vin(vin)
+            )
+        )
         if row is None:
-            raise HTTPException(status_code=404, detail="VIN is not on the watchlist.")
+            raise HTTPException(status_code=404, detail="VIN is not on your watchlist.")
         session.delete(row)
         session.commit()
 
     @api.post("/watchlist/check")
-    async def check_now(request: Request) -> dict[str, Any]:
-        return {"new_lots_per_vin": await _run_watch_job(request.app)}
+    async def check_now(
+        request: Request,
+        user: User = Depends(current_user),
+        session: Session = Depends(get_session),
+        cfg: Settings = Depends(get_app_settings),
+    ) -> dict[str, Any]:
+        if user.is_admin:  # admin runs the full job for everyone
+            return {"new_lots_per_vin": await _run_watch_job(request.app)}
+        vins = list(session.scalars(select(WatchedVin.vin).where(WatchedVin.user_id == user.id)))
+        ensure_search_quota(session, user, cfg, needed=len(vins))  # each VIN = one search
+        for vin in vins:
+            log_search(session, user, vin)
+        return {"new_lots_per_vin": await _run_watch_job(request.app, user_id=user.id)}
 
+    # --- saved searches --------------------------------------------------------
+
+    @api.get("/saved-searches")
+    def list_saved(
+        user: User = Depends(current_user), session: Session = Depends(get_session)
+    ) -> list[dict[str, Any]]:
+        rows = session.scalars(
+            select(SavedSearch)
+            .where(SavedSearch.user_id == user.id)
+            .order_by(SavedSearch.created_at.desc())
+        )
+        return [row.to_dict() for row in rows]
+
+    @api.post("/saved-searches", status_code=201)
+    def add_saved(
+        body: SavedSearchIn,
+        user: User = Depends(current_user),
+        session: Session = Depends(get_session),
+        cfg: Settings = Depends(get_app_settings),
+    ) -> dict[str, Any]:
+        count = session.scalar(
+            select(func.count(SavedSearch.id)).where(SavedSearch.user_id == user.id)
+        )
+        ensure_can_add(count, limits_for(user, cfg).max_saved_searches, "saved searches", user.plan)
+        row = SavedSearch(
+            user_id=user.id,
+            make=body.make.strip(),
+            model=(body.model or "").strip() or None,
+            year_min=body.year_min,
+            year_max=body.year_max,
+            max_bid=body.max_bid,
+        )
+        session.add(row)
+        session.commit()
+        return row.to_dict()
+
+    def _own_saved(session: Session, user: User, search_id: int) -> SavedSearch:
+        row = session.get(SavedSearch, search_id)
+        if row is None or row.user_id != user.id:
+            raise HTTPException(status_code=404, detail="Saved search not found.")
+        return row
+
+    @api.delete("/saved-searches/{search_id}", status_code=204)
+    def delete_saved(
+        search_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)
+    ) -> None:
+        session.delete(_own_saved(session, user, search_id))
+        session.commit()
+
+    @api.post("/saved-searches/{search_id}/run")
+    async def run_saved_now(
+        search_id: int,
+        request: Request,
+        user: User = Depends(current_user),
+        session: Session = Depends(get_session),
+        cfg: Settings = Depends(get_app_settings),
+    ) -> dict[str, Any]:
+        _own_saved(session, user, search_id)
+        ensure_search_quota(session, user, cfg)
+        log_search(session, user, f"saved:{search_id}")
+        app_ = request.app
+        async with app_.state.saved_lock:
+            result = await run_saved_searches(
+                app_.state.settings,
+                app_.state.providers,
+                app_.state.session_factory,
+                app_.state.http,
+                only_id=search_id,
+            )
+        return result.get(search_id) or {"matches": [], "new": 0}
+
+    app.include_router(auth.router)
+    app.include_router(billing.router)
     app.include_router(api)
     return app
 
 
-async def _run_watch_job(app: FastAPI) -> dict[str, int]:
+async def _run_watch_job(app: FastAPI, user_id: int | None = None) -> dict[str, int]:
     async with app.state.watch_lock:
         return await check_watchlist(
+            app.state.settings,
+            app.state.providers,
+            app.state.session_factory,
+            app.state.http,
+            user_id=user_id,
+        )
+
+
+async def _run_saved_job(app: FastAPI) -> None:
+    async with app.state.saved_lock:
+        await run_saved_searches(
             app.state.settings, app.state.providers, app.state.session_factory, app.state.http
         )
 

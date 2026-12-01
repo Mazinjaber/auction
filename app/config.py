@@ -15,6 +15,14 @@ DEFAULT_COPART_INPUT = (
     '{"copartKeywords": ["{vin}"], "keywords": [], "searchUrls": [], '
     '"copartSearchUrls": [], "maxItems": 5}'
 )
+DEFAULT_COPART_KEYWORD_INPUT = (
+    '{"copartKeywords": ["{query}"], "keywords": [], "searchUrls": [], '
+    '"copartSearchUrls": [], "maxItems": 20}'
+)
+DEFAULT_IAAI_KEYWORD_INPUT = (
+    '{"keywords": ["{query}"], "copartKeywords": [], "searchUrls": [], '
+    '"copartSearchUrls": [], "maxItems": 20}'
+)
 DEFAULT_IAAI_INPUT = (
     '{"keywords": ["{vin}"], "copartKeywords": [], "searchUrls": [], '
     '"copartSearchUrls": [], "maxItems": 5}'
@@ -31,8 +39,26 @@ class Settings(BaseSettings):
     auto_migrate: bool = True  # run `alembic upgrade head` on startup
     enable_scheduler: bool = True
 
-    # --- Security ---
-    api_key: str = ""  # when set, /api/* needs header X-API-Key (admin override in Phase 4)
+    # --- Security / accounts ---
+    api_key: str = ""  # admin override: header X-API-Key acts as the admin user
+    jwt_secret: str = ""  # REQUIRED in production; blank = random per process (dev only)
+    access_token_minutes: int = 60 * 24 * 7
+    allow_signup: bool = True
+    public_base_url: str = "http://localhost:8000"
+
+    # --- Plans (-1 = unlimited, 0 = not allowed) ---
+    free_max_watched: int = 3
+    free_searches_per_day: int = 10
+    free_max_saved_searches: int = 0  # saved searches run scrapers on a schedule: Pro only
+    pro_max_watched: int = -1
+    pro_searches_per_day: int = -1
+    pro_max_saved_searches: int = -1
+
+    # --- Stripe (test mode) ---
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+    stripe_price_id_pro: str = ""
+    stripe_allow_live: bool = False  # safety: refuse sk_live_ keys unless true
 
     # --- Search ---
     search_timeout_s: float = 150.0  # whole-search cap per source
@@ -47,16 +73,19 @@ class Settings(BaseSettings):
     copart_actor_id: str = DEFAULT_ACTOR
     copart_input_template: str = DEFAULT_COPART_INPUT
     copart_source_field: str = "source"
+    copart_keyword_template: str = DEFAULT_COPART_KEYWORD_INPUT
     enable_iaai: bool = True
     iaai_actor_id: str = DEFAULT_ACTOR
     iaai_input_template: str = DEFAULT_IAAI_INPUT
     iaai_source_field: str = "source"
+    iaai_keyword_template: str = DEFAULT_IAAI_KEYWORD_INPUT
 
     # --- VIN decode ---
     nhtsa_timeout_s: float = 10.0
 
     # --- Watcher + alerts ---
     watch_interval_minutes: int = 60
+    saved_search_interval_minutes: int = 360
     alert_webhook_url: str = ""
     smtp_host: str = ""
     smtp_port: int = 587
@@ -65,7 +94,19 @@ class Settings(BaseSettings):
     smtp_from: str = ""
     alert_email_to: str = ""
 
-    @field_validator("copart_input_template", "iaai_input_template")
+    @field_validator("jwt_secret")
+    @classmethod
+    def _strong_secret(cls, v: str) -> str:
+        if v and len(v) < 32:
+            raise ValueError("JWT_SECRET must be at least 32 characters (or blank in dev)")
+        return v
+
+    @field_validator(
+        "copart_input_template",
+        "iaai_input_template",
+        "copart_keyword_template",
+        "iaai_keyword_template",
+    )
     @classmethod
     def _must_be_json(cls, v: str) -> str:
         try:

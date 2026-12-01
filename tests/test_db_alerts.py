@@ -3,7 +3,14 @@ import respx
 
 from app.alerts import format_alert, send_alert
 from app.config import Settings
-from app.db import make_engine, make_sessionmaker, record_sightings, run_migrations
+from app.db import (
+    User,
+    history_for,
+    make_engine,
+    make_sessionmaker,
+    record_sightings,
+    run_migrations,
+)
 from app.models import Lot
 
 VIN = "1HGCM82633A004352"
@@ -18,16 +25,20 @@ def test_record_sightings_upsert(tmp_path):
     run_migrations(url)
     factory = make_sessionmaker(make_engine(url))
     with factory() as s:
-        new = record_sightings(s, VIN, [_lot("1", current_bid=100.0), _lot("2")])
+        a, b = User(email="a@x.com", password_hash="!"), User(email="b@x.com", password_hash="!")
+        s.add_all([a, b])
+        s.commit()
+        new = record_sightings(s, a.id, VIN, [_lot("1", current_bid=100.0), _lot("2")])
         assert [x.lot_id for x in new] == ["1", "2"]
-        new = record_sightings(s, VIN, [_lot("1", current_bid=500.0), _lot("3")])
+        new = record_sightings(s, a.id, VIN, [_lot("1", current_bid=500.0), _lot("3")])
         assert [x.lot_id for x in new] == ["3"]
-        from app.db import history_for
-
-        hist = {h["lot_id"]: h for h in history_for(s, VIN)}
+        hist = {h["lot_id"]: h for h in history_for(s, a.id, VIN)}
         assert hist["1"]["current_bid"] == 500.0  # data refreshed
         assert len(hist) == 3
-    assert record_sightings(factory(), VIN, []) == []
+        # history is per user: user b sees the same lot as new
+        assert [x.lot_id for x in record_sightings(s, b.id, VIN, [_lot("1")])] == ["1"]
+        assert len(history_for(s, b.id, VIN)) == 1
+    assert record_sightings(factory(), 1, VIN, []) == []
 
 
 def test_format_alert():
@@ -121,3 +132,11 @@ def test_email_uses_starttls(monkeypatch):
         ("login", "u"),
         ("send", "to@example.com"),
     ]
+
+
+@respx.mock
+async def test_user_alert_never_falls_back_to_global_channels():
+    hook = respx.post("https://global/hook").mock(return_value=httpx.Response(204))
+    s = Settings(_env_file=None, alert_webhook_url="https://global/hook")
+    assert await send_alert(s, VIN, [_lot("1")], use_global_channels=False) == {}
+    assert hook.call_count == 0

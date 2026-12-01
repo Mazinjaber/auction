@@ -20,6 +20,7 @@ def build_providers(settings: Settings) -> list[Provider]:
                     token=settings.apify_token,
                     timeout_s=settings.apify_timeout_s,
                     source_field=settings.copart_source_field or None,
+                    keyword_template=settings.copart_keyword_template,
                 )
             )
         if settings.enable_iaai:
@@ -31,6 +32,7 @@ def build_providers(settings: Settings) -> list[Provider]:
                     token=settings.apify_token,
                     timeout_s=settings.apify_timeout_s,
                     source_field=settings.iaai_source_field or None,
+                    keyword_template=settings.iaai_keyword_template,
                 )
             )
     if settings.enable_mock_provider:

@@ -13,6 +13,10 @@ DEMO_VIN = "1HGCM82633A004352"
 class MockProvider(Provider):
     name = "mock"
 
+    async def search_keywords(self, query: str) -> list[Lot]:
+        words = set(query.lower().split())
+        return await self.search(DEMO_VIN) if words & {"honda", "accord"} else []
+
     async def search(self, vin: str) -> list[Lot]:
         if vin != DEMO_VIN:
             return []

@@ -53,6 +53,22 @@ def make_client(http_mock):
         c.__exit__(None, None, None)
 
 
+def signup(
+    client: TestClient, email: str = "user@example.com", password: str = "hunter22!"
+) -> dict:
+    """Create an account and return Authorization headers for it."""
+    r = client.post("/api/auth/signup", json={"email": email, "password": password})
+    assert r.status_code == 201, r.text
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
 @pytest.fixture
-def client(make_client, settings) -> TestClient:
+def anon_client(make_client, settings) -> TestClient:
     return make_client(settings)
+
+
+@pytest.fixture
+def client(anon_client) -> TestClient:
+    """A client logged in as a fresh free-plan user."""
+    anon_client.headers.update(signup(anon_client))
+    return anon_client

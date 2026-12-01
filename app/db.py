@@ -8,7 +8,21 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, Engine, String, Text, UniqueConstraint, create_engine, select
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    Engine,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    create_engine,
+    event,
+    select,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from app.models import Lot
@@ -37,11 +51,44 @@ class Base(DeclarativeBase):
     type_annotation_map = {dict[str, Any]: JSON, datetime: DateTime(timezone=True)}
 
 
-class WatchedVin(Base):
-    __tablename__ = "watched_vins"
+class User(Base):
+    __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    vin: Mapped[str] = mapped_column(String(17), unique=True, index=True)
+    email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    plan: Mapped[str] = mapped_column(String(20), default="free")  # free | pro
+    is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    alert_webhook_url: Mapped[str | None] = mapped_column(Text, default=None)
+    stripe_customer_id: Mapped[str | None] = mapped_column(String(100), index=True, default=None)
+    stripe_subscription_id: Mapped[str | None] = mapped_column(String(100), default=None)
+    subscription_status: Mapped[str | None] = mapped_column(String(40), default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "email": self.email,
+            "plan": self.plan,
+            "is_admin": self.is_admin,
+            "alert_webhook_url": self.alert_webhook_url,
+            "subscription_status": self.subscription_status,
+            "has_billing": bool(self.stripe_customer_id),
+            "created_at": iso(self.created_at),
+        }
+
+
+def _user_fk() -> Mapped[int]:
+    return mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+
+
+class WatchedVin(Base):
+    __tablename__ = "watched_vins"
+    __table_args__ = (UniqueConstraint("user_id", "vin", name="uq_watch_user_vin"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = _user_fk()
+    vin: Mapped[str] = mapped_column(String(17), index=True)
     note: Mapped[str | None] = mapped_column(Text, default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     last_checked_at: Mapped[datetime | None] = mapped_column(default=None)
@@ -56,10 +103,15 @@ class WatchedVin(Base):
 
 
 class LotSighting(Base):
+    """Every lot a user has ever seen for a VIN (their personal history)."""
+
     __tablename__ = "lot_sightings"
-    __table_args__ = (UniqueConstraint("source", "lot_id", name="uq_sighting_source_lot"),)
+    __table_args__ = (
+        UniqueConstraint("user_id", "source", "lot_id", name="uq_sighting_user_source_lot"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = _user_fk()
     vin: Mapped[str] = mapped_column(String(17), index=True)
     source: Mapped[str] = mapped_column(String(50))
     lot_id: Mapped[str] = mapped_column(String(100))
@@ -76,6 +128,61 @@ class LotSighting(Base):
             "first_seen": iso(self.first_seen),
             "last_seen": iso(self.last_seen),
         }
+
+
+class SearchLog(Base):
+    """One row per paid (non-cached) search; used for daily plan limits."""
+
+    __tablename__ = "search_log"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = _user_fk()
+    vin: Mapped[str] = mapped_column(String(40))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
+
+
+class SavedSearch(Base):
+    __tablename__ = "saved_searches"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = _user_fk()
+    make: Mapped[str] = mapped_column(String(60))
+    model: Mapped[str | None] = mapped_column(String(60), default=None)
+    year_min: Mapped[int | None] = mapped_column(Integer, default=None)
+    year_max: Mapped[int | None] = mapped_column(Integer, default=None)
+    max_bid: Mapped[float | None] = mapped_column(Float, default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    last_checked_at: Mapped[datetime | None] = mapped_column(default=None)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "make": self.make,
+            "model": self.model,
+            "year_min": self.year_min,
+            "year_max": self.year_max,
+            "max_bid": self.max_bid,
+            "created_at": iso(self.created_at),
+            "last_checked_at": iso(self.last_checked_at),
+        }
+
+
+class SavedSearchHit(Base):
+    """Lots already matched by a saved search (so we only alert on new ones)."""
+
+    __tablename__ = "saved_search_hits"
+    __table_args__ = (
+        UniqueConstraint("saved_search_id", "source", "lot_id", name="uq_hit_search_source_lot"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    saved_search_id: Mapped[int] = mapped_column(
+        ForeignKey("saved_searches.id", ondelete="CASCADE"), index=True
+    )
+    source: Mapped[str] = mapped_column(String(50))
+    lot_id: Mapped[str] = mapped_column(String(100))
+    data: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    first_seen: Mapped[datetime] = mapped_column(default=utcnow)
 
 
 class SearchCache(Base):
@@ -96,12 +203,20 @@ def make_engine(url: str) -> Engine:
         path = url.split("///", 1)[-1]
         if path and path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
-        return create_engine(url, connect_args={"check_same_thread": False})
+        engine = create_engine(url, connect_args={"check_same_thread": False})
+        event.listen(engine, "connect", _sqlite_pragmas)
+        return engine
     if url.startswith("postgres://"):  # Heroku/DO style -> SQLAlchemy psycopg3 driver
         url = "postgresql+psycopg://" + url[len("postgres://") :]
     elif url.startswith("postgresql://"):
         url = "postgresql+psycopg://" + url[len("postgresql://") :]
     return create_engine(url, pool_pre_ping=True)
+
+
+def _sqlite_pragmas(dbapi_conn: Any, _record: Any) -> None:
+    cur = dbapi_conn.cursor()
+    cur.execute("PRAGMA foreign_keys=ON")  # enforce ON DELETE CASCADE
+    cur.close()
 
 
 def make_sessionmaker(engine: Engine) -> sessionmaker[Session]:
@@ -128,8 +243,8 @@ def run_migrations(url: str) -> None:
 # --- sightings ---------------------------------------------------------------
 
 
-def record_sightings(session: Session, vin: str, lots: list[Lot]) -> list[Lot]:
-    """Upsert sightings. Existing rows get fresh data/last_seen; returns only new lots."""
+def record_sightings(session: Session, user_id: int, vin: str, lots: list[Lot]) -> list[Lot]:
+    """Upsert a user's sightings. Existing rows get fresh data/last_seen; returns new lots."""
     if not lots:
         return []
     now = utcnow()
@@ -138,6 +253,7 @@ def record_sightings(session: Session, vin: str, lots: list[Lot]) -> list[Lot]:
         (row.source, row.lot_id): row
         for row in session.scalars(
             select(LotSighting)
+            .where(LotSighting.user_id == user_id)
             .where(LotSighting.source.in_({s for s, _ in keys}))
             .where(LotSighting.lot_id.in_({lid for _, lid in keys}))
         )
@@ -151,7 +267,7 @@ def record_sightings(session: Session, vin: str, lots: list[Lot]) -> list[Lot]:
             row.last_seen = now
         else:
             row = LotSighting(
-                vin=vin, source=lot.source, lot_id=lot.lot_id, data=data,
+                user_id=user_id, vin=vin, source=lot.source, lot_id=lot.lot_id, data=data,
                 first_seen=now, last_seen=now,
             )  # fmt: skip
             session.add(row)
@@ -161,8 +277,10 @@ def record_sightings(session: Session, vin: str, lots: list[Lot]) -> list[Lot]:
     return new
 
 
-def history_for(session: Session, vin: str) -> list[dict[str, Any]]:
+def history_for(session: Session, user_id: int, vin: str) -> list[dict[str, Any]]:
     rows = session.scalars(
-        select(LotSighting).where(LotSighting.vin == vin).order_by(LotSighting.last_seen.desc())
+        select(LotSighting)
+        .where(LotSighting.user_id == user_id, LotSighting.vin == vin)
+        .order_by(LotSighting.last_seen.desc())
     )
     return [row.to_dict() for row in rows]

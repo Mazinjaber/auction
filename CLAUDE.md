@@ -16,6 +16,8 @@ Guidance for Claude Code working in this repo.
 5. Secrets only in `.env`. Every setting must be in `.env.example` (enforced by `tests/test_env_example.py`).
 6. Schema changes go through Alembic, never `create_all`.
 7. Never put tokens in URLs or error messages (Apify token is sent as a Bearer header).
+8. Every query on user data filters by `user_id`. Customer alerts never use the global channels.
+9. Plan limits: -1 = unlimited, 0 = not allowed. Only non-cached searches count.
 
 ## Layout
 - `app/main.py` app factory `create_app(settings)`, lifespan, routes
@@ -23,12 +25,14 @@ Guidance for Claude Code working in this repo.
 - `app/aggregator.py` parallel search · `app/decoder.py` NHTSA decode
 - `app/db.py` models + `record_sightings` · `app/cache.py` search cache
 - `app/alerts.py` webhook/email · `app/watcher.py` watch job · `app/registry.py` providers from settings
+- `app/auth.py` signup/login/JWT, `current_user` (API_KEY header = admin) · `app/plans.py` limits
+- `app/billing.py` Stripe REST via httpx + webhook signature check · `app/saved_searches.py`
 
 ## Status
 - [x] Phase 1 — core search engine
 - [x] Phase 2 — API, DB (Alembic), cache, watchlist, alerts, UI
 - [ ] Phase 3 — real data check (needs `APIFY_TOKEN` + a VIN listed on Copart now)
-- [ ] Phase 4 — accounts, plans, Stripe, saved searches
+- [x] Phase 4 — accounts (argon2 + JWT), plans (402/429), Stripe test mode, saved searches, UI
 - [ ] Phase 5 — Docker, logging, rate limits, CI, deploy guide
 
 ## Next tasks

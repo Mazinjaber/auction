@@ -16,7 +16,8 @@ URL = "https://api.apify.com/v2/acts/spry_frame~iaai-copart-vehicle-auction-scra
 
 def test_fill_template_recursive():
     tpl = {"a": ["{vin}", {"b": "x-{vin}"}], "n": 20, "t": True}
-    assert fill_template(tpl, "V") == {"a": ["V", {"b": "x-V"}], "n": 20, "t": True}
+    assert fill_template(tpl, {"vin": "V"}) == {"a": ["V", {"b": "x-V"}], "n": 20, "t": True}
+    assert fill_template({"q": ["{query}"]}, {"query": "honda accord"}) == {"q": ["honda accord"]}
 
 
 @respx.mock
@@ -98,3 +99,26 @@ def test_registry():
 def test_settings_reject_bad_json_template():
     with pytest.raises(ValueError):
         Settings(_env_file=None, copart_input_template="{not json")
+
+
+@respx.mock
+async def test_apify_keyword_search_uses_keyword_template():
+    route = respx.post(URL).mock(return_value=httpx.Response(201, json=[{"lotNumber": "5"}]))
+    p = ApifyProvider(
+        "copart",
+        ACTOR,
+        {"copartKeywords": ["{vin}"]},
+        "t",
+        keyword_template='{"copartKeywords": ["{query}"], "maxItems": 20}',
+    )
+    lots = await p.search_keywords("2018 honda accord")
+    assert [lot.lot_id for lot in lots] == ["5"]
+    assert json.loads(route.calls.last.request.content) == {
+        "copartKeywords": ["2018 honda accord"],
+        "maxItems": 20,
+    }
+
+
+async def test_keyword_search_unsupported_without_template():
+    with pytest.raises(ProviderError):
+        await ApifyProvider("copart", ACTOR, {}, "t").search_keywords("x")

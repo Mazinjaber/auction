@@ -1,8 +1,9 @@
-"""Background job: re-search every watched VIN and alert on new lots."""
+"""Background job: re-search every watched VIN and alert each watcher about new lots."""
 
 from __future__ import annotations
 
 import logging
+from collections import defaultdict
 from typing import Any
 
 import httpx
@@ -12,7 +13,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.aggregator import search_all
 from app.alerts import send_alert
 from app.config import Settings
-from app.db import WatchedVin, record_sightings, utcnow
+from app.db import User, WatchedVin, record_sightings, utcnow
 from app.providers.base import Provider
 
 log = logging.getLogger(__name__)
@@ -23,29 +24,56 @@ async def check_watchlist(
     providers: list[Provider],
     session_factory: sessionmaker[Session],
     client: httpx.AsyncClient | None = None,
+    user_id: int | None = None,
 ) -> dict[str, int]:
-    """Check each watched VIN one at a time (keeps scraper load predictable)."""
+    """Check watched VINs one at a time. A VIN watched by several users is searched once.
+
+    Returns {vin: number of new lots} (for one user when `user_id` is given;
+    otherwise the most any single watcher got).
+    """
     with session_factory() as session:
-        vins = list(session.scalars(select(WatchedVin.vin).order_by(WatchedVin.id)))
+        q = select(WatchedVin.vin, WatchedVin.user_id).order_by(WatchedVin.id)
+        if user_id is not None:
+            q = q.where(WatchedVin.user_id == user_id)
+        watchers: dict[str, list[int]] = defaultdict(list)
+        for vin, uid in session.execute(q):
+            watchers[vin].append(uid)
+
     results: dict[str, int] = {}
-    for vin in vins:
+    for vin, user_ids in watchers.items():
+        results[vin] = 0
         try:
             res = await search_all(providers, vin, settings.search_timeout_s)
-            with session_factory() as session:
-                new_lots = record_sightings(session, vin, res.lots)
-                watched = session.scalar(select(WatchedVin).where(WatchedVin.vin == vin))
-                if watched:
-                    watched.last_checked_at = utcnow()
-                    session.commit()
-            if new_lots:
-                await send_alert(settings, vin, new_lots, client)
-            results[vin] = len(new_lots)
         except Exception:  # one bad VIN must not stop the rest
-            log.exception("watch check failed for %s", vin)
-            results[vin] = 0
+            log.exception("watch search failed for %s", vin)
+            continue
+        for uid in user_ids:
+            try:
+                with session_factory() as session:
+                    new_lots = record_sightings(session, uid, vin, res.lots)
+                    watched = session.scalar(
+                        select(WatchedVin).where(WatchedVin.vin == vin, WatchedVin.user_id == uid)
+                    )
+                    if watched:
+                        watched.last_checked_at = utcnow()
+                    user = session.get(User, uid)
+                    session.commit()
+                if new_lots and user:
+                    await send_alert(
+                        settings,
+                        vin,
+                        new_lots,
+                        client,
+                        email_to=user.email,
+                        webhook_url=user.alert_webhook_url,
+                        use_global_channels=user.is_admin,
+                    )
+                results[vin] = max(results[vin], len(new_lots))
+            except Exception:
+                log.exception("watch update failed for %s / user %s", vin, uid)
     log.info("watchlist check done: %s", results)
     return results
 
 
-def job_kwargs() -> dict[str, Any]:
-    return {"max_instances": 1, "coalesce": True, "id": "watchlist", "replace_existing": True}
+def job_kwargs(job_id: str = "watchlist") -> dict[str, Any]:
+    return {"max_instances": 1, "coalesce": True, "id": job_id, "replace_existing": True}
