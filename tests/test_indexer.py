@@ -119,3 +119,27 @@ def test_fields_stop_at_next_label_in_any_order():
     lot = parse_publicsurplus(html, "4120367")
     assert (lot.year, lot.make, lot.model, lot.odometer) == (2018, "Ford", "E-450-GLAVAL", 240770)
     assert lot.vin == "1FDFE4FS1JDC16473"
+
+
+def _scheduled(tmp_path, make_client, settings, with_listing):
+    url = f"sqlite:///{tmp_path}/sched.db"
+    run_migrations(url)
+    if with_listing:
+        with make_sessionmaker(make_engine(url))() as s:
+            store_index(s, "publicsurplus", [Lot(source="publicsurplus", lot_id="1", vin=VIN)])
+    c = make_client(settings.model_copy(update={
+        "database_url": url, "enable_scheduler": True, "enable_publicsurplus": True}))  # fmt: skip
+    return {j.id: j.next_run_time for j in c.app.state.scheduler.get_jobs()}
+
+
+def test_index_job_is_scheduled_not_paused(tmp_path, make_client, settings):
+    jobs = _scheduled(tmp_path, make_client, settings, with_listing=True)
+    assert jobs["index_publicsurplus"] is not None  # was None = paused (the bug)
+    assert all(t is not None for t in jobs.values()), jobs
+
+
+def test_empty_index_crawls_soon(tmp_path, make_client, settings):
+    from datetime import UTC, datetime, timedelta
+
+    jobs = _scheduled(tmp_path, make_client, settings, with_listing=False)
+    assert jobs["index_publicsurplus"] - datetime.now(UTC) < timedelta(minutes=2)

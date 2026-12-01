@@ -170,12 +170,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
             if settings.enable_publicsurplus:
                 empty = await asyncio.to_thread(_index_is_empty, app.state.session_factory)
+                # NB: passing next_run_time=None to APScheduler means "paused", so only pass
+                # it when we want an early first run (empty index); otherwise use the interval.
+                first_run = {"next_run_time": utcnow() + timedelta(minutes=1)} if empty else {}
                 scheduler.add_job(
                     _scheduled_index,
                     "interval",
                     minutes=settings.publicsurplus_interval_minutes,
                     args=[app],
-                    next_run_time=(utcnow() + timedelta(minutes=1)) if empty else None,
+                    **first_run,
                     **job_kwargs("index_publicsurplus"),
                 )
             scheduler.add_job(
