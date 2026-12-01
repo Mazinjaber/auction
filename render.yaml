@@ -6,7 +6,7 @@ services:
     name: auction-vin-finder
     runtime: docker
     plan: free
-    region: oregon
+    region: virginia  # same region as the Neon database (AWS us-east-1)
     dockerfilePath: ./Dockerfile
     # /ping doesn't touch the database, so health checks don't keep Neon awake.
     healthCheckPath: /ping

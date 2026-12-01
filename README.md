@@ -151,7 +151,7 @@ bid.cars, to see the full VIN).
 Total cost **$0** (plus Apify usage, about $0.012 per search). Good for launch and testing.
 
 **1. Database (Neon, free and doesn't expire)**
-1. Sign up at https://neon.com (you can use GitHub) → **Create project** → Postgres 16, region close to Oregon (US West).
+1. Sign up at https://neon.com (you can use GitHub) → **Create project** → Postgres 16, region US East (N. Virginia); set the same region in Render.
 2. Click **Connect**, copy the connection string (`postgresql://...neon.tech/neondb?sslmode=require...`).
 
 **2. App (Render, free web service)**
