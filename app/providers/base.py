@@ -14,6 +14,7 @@ class ProviderError(Exception):
 class Provider(ABC):
     name: str
     supports_keywords: bool = True  # False = skipped by saved-search (keyword) runs
+    max_seconds: float | None = None  # this source's own time limit (None = search default)
 
     @abstractmethod
     async def search(self, vin: str) -> list[Lot]:

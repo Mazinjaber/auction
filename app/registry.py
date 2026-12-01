@@ -51,7 +51,7 @@ def build_providers(settings: Settings) -> list[Provider]:
                     actor_id=spec["actor_id"],
                     input_template=spec["input_template"],
                     token=settings.apify_token,
-                    timeout_s=settings.apify_timeout_s,
+                    timeout_s=float(spec.get("timeout_s") or settings.apify_timeout_s),
                     source_field=spec.get("source_field"),
                     keyword_template=spec.get("keyword_template"),
                 )

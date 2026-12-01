@@ -24,9 +24,10 @@ async def _run_one(
 ) -> tuple[list[Lot], SourceStatus]:
     started = time.perf_counter()
     try:
-        lots = await asyncio.wait_for(call(provider), timeout=timeout_s)
+        limit = min(timeout_s, provider.max_seconds) if provider.max_seconds else timeout_s
+        lots = await asyncio.wait_for(call(provider), timeout=limit)
     except TimeoutError:
-        error = f"timed out after {timeout_s:g}s"
+        error = f"timed out after {limit:g}s"
     except ProviderError as exc:
         error = str(exc)
     except Exception as exc:  # noqa: BLE001 - a broken source must not break the search

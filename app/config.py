@@ -61,6 +61,9 @@ DEFAULT_EXTRA_SOURCES = json.dumps(
             "name": "govdeals",
             "actor_id": "scrapersdelight/govdeals-auction-scraper",
             "enabled": True,
+            # Usually answers in 5-35 s but sometimes takes a minute; cap it so one slow
+            # source doesn't hold up every search (a timeout only affects this source).
+            "timeout_s": 30,
             "input_template": {
                 "searchType": "keyword",
                 "keywords": ["{vin}"],

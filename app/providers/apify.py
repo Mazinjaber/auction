@@ -52,6 +52,8 @@ class ApifyProvider(Provider):
         self.keyword_template = _load(keyword_template)
         self.token = token
         self.timeout_s = timeout_s
+        # Apify stops the actor run at `timeout_s`; allow a little extra for the response.
+        self.max_seconds = timeout_s + 10
         self.source_field = source_field or None
         self._client = client
         self._owns_client = client is None

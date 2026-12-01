@@ -293,3 +293,36 @@ async def test_manheim_sends_vin_lookup():
         "vins": [VIN],
         "maxItems": 3,
     }
+
+
+async def test_per_source_time_limit():
+    import asyncio as _asyncio
+
+    from app.providers.base import Provider
+
+    class Slow(Provider):
+        name = "slow"
+        max_seconds = 0.05
+
+        async def search(self, vin):
+            await _asyncio.sleep(1)
+            return []
+
+    class Fast(Provider):
+        name = "fast"
+
+        async def search(self, vin):
+            await _asyncio.sleep(0.1)  # longer than Slow's own limit, within the search limit
+            return []
+
+    res = await search_all([Slow(), Fast()], VIN, timeout_s=5)
+    st = {s.source: s for s in res.sources}
+    assert not st["slow"].ok and st["slow"].error == "timed out after 0.05s"
+    assert st["fast"].ok
+
+
+def test_govdeals_has_30s_limit():
+    s = Settings(_env_file=None, apify_token="t")
+    by_name = {p.name: p for p in build_providers(s)}
+    assert by_name["govdeals"].timeout_s == 30 and by_name["govdeals"].max_seconds == 40
+    assert by_name["hibid"].timeout_s == s.apify_timeout_s  # others keep the default
