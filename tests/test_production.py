@@ -72,3 +72,18 @@ def test_job_lock_passthrough_on_sqlite(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path}/x.db")
     with single_instance(engine, "job") as got:
         assert got is True
+
+
+def test_ping_does_not_touch_db(client):
+    client.app.state.engine.dispose()
+    client.app.state.engine = create_engine("postgresql+psycopg://x:y@127.0.0.1:1/none")
+    assert client.get("/ping").json() == {"ok": True}  # still fine with the DB down
+
+
+def test_public_base_url_falls_back_to_render(monkeypatch):
+    from app.config import Settings
+
+    monkeypatch.setenv("RENDER_EXTERNAL_URL", "https://avf.onrender.com")
+    assert Settings(_env_file=None).public_base_url == "https://avf.onrender.com"
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://cars.example.com")
+    assert Settings(_env_file=None).public_base_url == "https://cars.example.com"

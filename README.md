@@ -51,6 +51,7 @@ Interactive docs: `/docs`.
 | Method | Path | What it does |
 |---|---|---|
 | GET | `/health` | `{ok, db, sources}`. 503 if the database is down |
+| GET | `/ping` | `{ok}`. Liveness only, never touches the database (for keep-awake pings) |
 | GET | `/` | Web UI |
 | POST | `/api/auth/signup` | `{email, password}` → 201 `{access_token, user}`; 409 if the email exists |
 | POST | `/api/auth/login` | `{email, password}` → `{access_token, user}`; 401 if wrong |
@@ -145,7 +146,35 @@ bid.cars, to see the full VIN).
 
 ---
 
-## Deploy: DigitalOcean App Platform + Managed PostgreSQL
+## Deploy for free: Render + Neon (+ UptimeRobot)
+
+Total cost **$0** (plus Apify usage, about $0.012 per search). Good for launch and testing.
+
+**1. Database (Neon, free and doesn't expire)**
+1. Sign up at https://neon.com (you can use GitHub) → **Create project** → Postgres 16, region close to Oregon (US West).
+2. Click **Connect**, copy the connection string (`postgresql://...neon.tech/neondb?sslmode=require...`).
+
+**2. App (Render, free web service)**
+1. Sign up at https://render.com with GitHub and allow access to the `auction` repo.
+2. **New → Blueprint** → pick `work7-bot/auction`. Render reads `render.yaml`.
+3. Paste `DATABASE_URL` (from Neon) and `APIFY_TOKEN` (Apify console → Settings → Integrations) → **Apply**.
+4. Wait for the build (about 3–5 minutes). Your app is at `https://auction-vin-finder-xxxx.onrender.com` with https.
+5. Open it, **create your account**. Then in Render → Environment set `ALLOW_SIGNUP=false` if you don't want
+   strangers signing up and running paid searches yet.
+
+**3. Keep it awake (UptimeRobot, free)**
+Render's free service sleeps after 15 minutes without traffic (the watchlist checker can't run while it sleeps,
+and the first visit takes about a minute to wake it). Sign up at https://uptimerobot.com →
+**New monitor → HTTP(s)** → URL `https://<your-app>.onrender.com/ping` → every **5 minutes**.
+Use `/ping`, not `/health`: `/ping` doesn't wake the database, so Neon stays inside its free hours.
+
+**Limits to know:** 512 MB RAM / 0.1 CPU (fine for this app), one free Neon project with 1 GB of storage,
+and Render's 750 free hours a month (enough for one app running 24/7). When you have paying customers,
+move to Render's Starter plan ($7/month, no sleep) or the DigitalOcean setup below.
+
+---
+
+## Deploy (paid): DigitalOcean App Platform + Managed PostgreSQL
 
 1. **Push this repo to GitHub.** CI (`.github/workflows/ci.yml`) runs ruff, pytest, migrations on
    PostgreSQL, and a Docker build on every push.

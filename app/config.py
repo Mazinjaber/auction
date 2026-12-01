@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from functools import lru_cache
 
-from pydantic import field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Chosen in Phase 3 after real tests (see README "Real-data findings"):
@@ -41,7 +41,11 @@ class Settings(BaseSettings):
     jwt_secret: str = ""  # REQUIRED in production; blank = random per process (dev only)
     access_token_minutes: int = 60 * 24 * 7
     allow_signup: bool = True
-    public_base_url: str = "http://localhost:8000"
+    # Falls back to RENDER_EXTERNAL_URL, which Render sets automatically.
+    public_base_url: str = Field(
+        default="http://localhost:8000",
+        validation_alias=AliasChoices("PUBLIC_BASE_URL", "RENDER_EXTERNAL_URL"),
+    )
 
     # --- Plans (-1 = unlimited, 0 = not allowed) ---
     free_max_watched: int = 3

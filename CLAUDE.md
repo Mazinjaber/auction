@@ -7,6 +7,7 @@ Guidance for Claude Code working in this repo.
 - Run: `uvicorn app.main:app --reload` (set `ENABLE_MOCK_PROVIDER=true` for the demo VIN `1HGCM82633A004352`)
 - Docker (API + Postgres): `docker compose up --build`
 - Real Apify runs: the token is injected by the cloud proxy; run the app with `APIFY_TOKEN=proxy-injected`
+- Deploy (free): Render (`render.yaml`) + Neon Postgres; keep-awake pings go to `/ping` (no DB)
 - Tests: `pytest -q` · Lint: `ruff check .` · Format: `ruff format .`
 - New migration: `alembic revision --autogenerate -m "..."`, review the file, then `alembic check`
 
