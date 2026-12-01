@@ -28,6 +28,8 @@ Guidance for Claude Code working in this repo.
 13. Test fixtures must not contain personal data (strip seller names/emails/phones).
 14. `vehicle_history` is shared (public auction data only, never user info). Per-user data stays
     in `lot_sightings` / `watched_vins`.
+16. Index crawlers must be polite: honor robots.txt, pause between requests, only fetch
+    listing pages. An empty crawl never deactivates the index (site down != no listings).
 15. Bulk jobs run in-process; startup marks interrupted jobs failed so users can rerun them.
 
 ## Layout
@@ -42,6 +44,7 @@ Guidance for Claude Code working in this repo.
 - `app/features.py` routes: VIN report, cost estimate, bulk jobs, alert channels, Telegram webhook
 - `app/history.py` shared VIN history · `app/costs.py` fee tiers + state-to-state transport
 - `app/bulk.py` background bulk jobs + CSV · `app/notify.py` all channels · `app/reminders.py`
+- `app/indexer.py` our own VIN index: Public Surplus crawler (Scrapling) + `IndexProvider`
 - `app/providers/websweep.py` web-wide VIN search (Firecrawl/Brave discovery + Scrapling verify)
 - `app/providers/bidcars.py` bid.cars via Scrapling (VIN lookup + `full_vin_for` verifier)
 - `app/registry.py` providers from settings (+ `EXTRA_APIFY_SOURCES` JSON list) · `app/static/index.html` the whole UI (vanilla JS)

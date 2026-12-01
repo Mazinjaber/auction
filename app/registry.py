@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 from app.config import Settings
+from app.indexer import IndexProvider
 from app.providers.apify import ApifyProvider
 from app.providers.base import Provider
 from app.providers.bidcars import BidCarsProvider
@@ -57,6 +58,8 @@ def build_providers(settings: Settings) -> list[Provider]:
             )
     if settings.enable_bidcars:
         providers.append(BidCarsProvider(timeout_s=settings.bidcars_timeout_s))
+    if settings.enable_publicsurplus:
+        providers.append(IndexProvider("publicsurplus"))  # free: searches our own index
     if settings.web_search_api_key:
         providers.append(
             WebSweepProvider(

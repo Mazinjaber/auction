@@ -162,6 +162,7 @@ A VIN search has no location filter, so each source covers **all of its yards / 
 | `hibid` | Thousands of local/independent auction houses (HiBid) | Apify `parseforge/hibid-scraper`, text search | ~$0.03 |
 | `manheim` | **Manheim public auctions** (the lanes of up to 23 locations open to the public; no login) | Apify `recordsdata/manheim-scraper`, VIN lookup | $0 if not found, ~$0.022 if found |
 | `govdeals` | Government fleet vehicles, all states | Apify `scrapersdelight/govdeals-auction-scraper`, keyword search | ~$0.005 |
+| `publicsurplus` | **Government surplus vehicles** on Public Surplus: Texas Facilities Commission (incl. TxDOT), cities (e.g. Houston, El Paso), counties, school districts. States set by `PUBLICSURPLUS_STATES` (default `tx`) | Its search can't find VINs, so **Scrapling crawls the vehicle listings every 6 hours** and we index the VINs; lookups hit our own index | free |
 | `web` (needs key) | **The whole web**: history sites, dealer ads, marketplaces, forums, mirrors | Search API (Firecrawl/Brave) finds pages with the exact VIN, **Scrapling** opens each one and confirms the VIN is on it | 2 Firecrawl credits (free tier ≈ 500 searches/month) |
 | `iaai` (off) | IAAI direct | Apify `crawloop/iaai-scraper` | never found a VIN in tests, so off; bid.cars covers IAAI |
 
@@ -174,6 +175,14 @@ such a result may be a different car. The app checks every such "partial" result
 bid.cars: same full VIN → shown as an exact match; different VIN → removed; not on bid.cars
 yet (it lists Copart lots only close to their sale date) → shown separately as a **possible
 match**. Watchlist alerts go out only for exact matches.
+
+**Texas salvage coverage:** Copart (every Texas yard), IAAI (Texas branches, via bid.cars),
+Manheim public lanes, HiBid and GovDeals (Texas cities/counties/auction houses), and Public
+Surplus (State of Texas incl. TxDOT, cities, counties). Online brokers (AutoBidMaster,
+SalvageReseller, A Better Bid, Bid N Drive, eRepairables, SalvageBid) resell the same
+Copart/IAAI cars, so they add no new vehicles. City police impound auctions (e.g. Houston,
+San Antonio) are held in person with no online VIN list; the web search can still catch
+impound vehicles that a city posts online.
 
 **Web mentions** ("Found on the web") are pages that mention the exact VIN outside the
 auctions we search directly. They can be old or not for sale, so they're shown separately,

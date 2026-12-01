@@ -22,6 +22,7 @@ def settings(tmp_path) -> Settings:
         database_url=f"sqlite:///{tmp_path}/test.db",
         enable_mock_provider=True,
         enable_bidcars=False,  # real scraper: never hit the network in tests
+        enable_publicsurplus=False,
         enable_scheduler=False,
         alert_webhook_url=WEBHOOK,
         cache_minutes=15,

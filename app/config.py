@@ -155,6 +155,12 @@ class Settings(BaseSettings):
     enable_bidcars: bool = True
     bidcars_timeout_s: float = 30.0
 
+    # --- Public Surplus index (government surplus vehicles; we crawl + index VINs) ---
+    enable_publicsurplus: bool = True
+    publicsurplus_states: str = "tx"  # comma-separated state codes, e.g. "tx,ok,la"
+    publicsurplus_interval_minutes: int = 360
+    publicsurplus_delay_s: float = 1.0  # pause between page requests (be polite)
+
     # --- Web-wide VIN search (search API finds pages; Scrapling opens and verifies them) ---
     web_search_provider: str = "firecrawl"  # firecrawl | brave
     web_search_api_key: str = ""  # turns the "web" source on when set

@@ -10,14 +10,14 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth import current_user, get_app_settings, get_session
 from app.bulk import parse_vins, rows_to_csv, run_bulk_job
 from app.config import Settings
 from app.costs import STATE_CENTERS, estimate
-from app.db import BulkJob, User
+from app.db import BulkJob, IndexedListing, User
 from app.history import build_report
 from app.models import Lot
 from app.notify import E164, notify_user, sms_allowed
@@ -316,6 +316,42 @@ async def telegram_webhook(
                 timeout=15,
             )
     return {"ok": True}
+
+
+@router.post("/admin/index/{source}", status_code=202)
+async def admin_reindex(
+    source: str, request: Request, user: User = Depends(current_user)
+) -> dict[str, Any]:
+    """Re-crawl an indexed source now (runs in the background, a few minutes)."""
+    if not user.is_admin:
+        raise HTTPException(status_code=403, detail="Admin only.")
+    if source != "publicsurplus":
+        raise HTTPException(status_code=404, detail="Unknown indexed source.")
+    from app.main import run_publicsurplus_index
+
+    task = asyncio.create_task(run_publicsurplus_index(request.app))
+    request.app.state.bulk_tasks.add(task)
+    task.add_done_callback(request.app.state.bulk_tasks.discard)
+    return {"started": True}
+
+
+@router.get("/admin/index")
+def admin_index_status(
+    user: User = Depends(current_user), session: Session = Depends(get_session)
+) -> dict[str, Any]:
+    if not user.is_admin:
+        raise HTTPException(status_code=403, detail="Admin only.")
+    rows = session.execute(
+        select(IndexedListing.source, IndexedListing.active, func.count(IndexedListing.id),
+               func.max(IndexedListing.last_seen))
+        .group_by(IndexedListing.source, IndexedListing.active)
+    ).all()  # fmt: skip
+    out: dict[str, Any] = {}
+    for source, active, count, last in rows:
+        s = out.setdefault(source, {"active": 0, "ended": 0, "last_crawl": None})
+        s["active" if active else "ended"] += count
+        s["last_crawl"] = max(filter(None, [s["last_crawl"], str(last)]), default=None)
+    return out
 
 
 class TelegramSetupIn(BaseModel):

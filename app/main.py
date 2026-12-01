@@ -8,6 +8,7 @@ import logging
 import time
 import uuid
 from contextlib import asynccontextmanager
+from datetime import timedelta
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlparse
@@ -28,6 +29,7 @@ from app.cache import get_cached, set_cached
 from app.config import Settings, get_settings
 from app.db import (
     BulkJob,
+    IndexedListing,
     SavedSearch,
     User,
     WatchedVin,
@@ -36,9 +38,11 @@ from app.db import (
     make_sessionmaker,
     record_sightings,
     run_migrations,
+    utcnow,
 )
 from app.decoder import decode_vin
 from app.history import record_history
+from app.indexer import IndexProvider, crawl_publicsurplus, store_index
 from app.joblock import single_instance
 from app.logging_setup import configure_logging
 from app.models import Lot
@@ -137,6 +141,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.engine = engine
         app.state.session_factory = make_sessionmaker(engine)
         app.state.providers = build_providers(settings)
+        for p in app.state.providers:  # index-backed sources read our own database
+            if isinstance(p, IndexProvider):
+                p.session_factory = app.state.session_factory
         app.state.http = httpx.AsyncClient(timeout=20)
         app.state.scheduler = None
         app.state.watch_lock = asyncio.Lock()  # manual + scheduled checks never overlap
@@ -161,6 +168,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 args=[app],
                 **job_kwargs("saved_searches"),
             )
+            if settings.enable_publicsurplus:
+                empty = await asyncio.to_thread(_index_is_empty, app.state.session_factory)
+                scheduler.add_job(
+                    _scheduled_index,
+                    "interval",
+                    minutes=settings.publicsurplus_interval_minutes,
+                    args=[app],
+                    next_run_time=(utcnow() + timedelta(minutes=1)) if empty else None,
+                    **job_kwargs("index_publicsurplus"),
+                )
             scheduler.add_job(
                 _scheduled_reminders,
                 "interval",
@@ -519,6 +536,27 @@ def _fail_interrupted_bulk_jobs(session_factory: Any) -> None:
             .values(status="failed", error="Interrupted by a server restart. Please run it again.")
         )
         session.commit()
+
+
+def _index_is_empty(session_factory: Any) -> bool:
+    with session_factory() as session:
+        return session.scalar(select(func.count(IndexedListing.id))) == 0
+
+
+async def run_publicsurplus_index(app: FastAPI) -> dict[str, int]:
+    cfg = app.state.settings
+    states = [s.strip().lower() for s in cfg.publicsurplus_states.split(",") if s.strip()]
+    lots = await crawl_publicsurplus(states, delay_s=cfg.publicsurplus_delay_s)
+    with app.state.session_factory() as session:
+        stats = store_index(session, "publicsurplus", lots)
+    log.info("publicsurplus index updated: %s", stats)
+    return stats
+
+
+async def _scheduled_index(app: FastAPI) -> None:
+    with single_instance(app.state.engine, "index_publicsurplus") as got:
+        if got:
+            await run_publicsurplus_index(app)
 
 
 async def _scheduled_reminders(app: FastAPI) -> None:

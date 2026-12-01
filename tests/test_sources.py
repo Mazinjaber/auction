@@ -146,9 +146,10 @@ async def test_copart_template_sends_vin11_prefix():
 
 def test_registry_sources_and_toggles():
     names = [p.name for p in build_providers(Settings(_env_file=None, apify_token="t"))]
-    assert names == ["copart", "copart_ca", "hibid", "manheim", "govdeals", "bidcars"]
+    expected = ["copart", "copart_ca", "hibid", "manheim", "govdeals", "bidcars"]
+    assert names == [*expected, "publicsurplus"]
     no_key = [p.name for p in build_providers(Settings(_env_file=None))]
-    assert no_key == ["bidcars"]  # free source works without an Apify token
+    assert no_key == ["bidcars", "publicsurplus"]  # free sources work without an Apify token
     custom = json.dumps(
         [
             {
@@ -166,6 +167,7 @@ def test_registry_sources_and_toggles():
         extra_apify_sources=custom,
         enable_bidcars=False,
         enable_iaai=True,
+        enable_publicsurplus=False,
     )
     assert [p.name for p in build_providers(s)] == ["copart", "iaai", "manheim"]
 

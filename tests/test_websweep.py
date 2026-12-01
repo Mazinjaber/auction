@@ -127,9 +127,11 @@ async def test_firecrawl_and_brave_backends():
 
 
 def test_registry_adds_web_source_only_with_key():
-    off = Settings(_env_file=None, enable_bidcars=False)
+    off = Settings(_env_file=None, enable_bidcars=False, enable_publicsurplus=False)
     assert "web" not in [p.name for p in build_providers(off)]
-    on = Settings(_env_file=None, enable_bidcars=False, web_search_api_key="fc-x")
+    on = Settings(
+        _env_file=None, enable_bidcars=False, enable_publicsurplus=False, web_search_api_key="fc-x"
+    )
     assert [p.name for p in build_providers(on)] == ["web"]
 
 

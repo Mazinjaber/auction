@@ -86,7 +86,8 @@ async def test_mock_provider():
 
 
 def test_registry():
-    base = {"_env_file": None, "enable_bidcars": False, "extra_apify_sources": "[]"}
+    base = {"_env_file": None, "enable_bidcars": False, "extra_apify_sources": "[]",
+            "enable_publicsurplus": False}  # fmt: skip
     assert build_providers(Settings(**base)) == []
     names = [p.name for p in build_providers(Settings(**base, apify_token="t", enable_iaai=True))]
     assert names == ["copart", "iaai"]

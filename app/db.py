@@ -218,6 +218,23 @@ class VehicleHistory(Base):
     last_seen: Mapped[datetime] = mapped_column(default=utcnow)
 
 
+class IndexedListing(Base):
+    """Listings we crawl ourselves from sites whose own search can't find a VIN
+    (e.g. Public Surplus). VIN lookups then hit this table instantly."""
+
+    __tablename__ = "indexed_listings"
+    __table_args__ = (UniqueConstraint("source", "lot_id", name="uq_index_source_lot"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str] = mapped_column(String(50), index=True)
+    lot_id: Mapped[str] = mapped_column(String(100))
+    vin: Mapped[str] = mapped_column(String(17), index=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    data: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    first_seen: Mapped[datetime] = mapped_column(default=utcnow)
+    last_seen: Mapped[datetime] = mapped_column(default=utcnow)
+
+
 class BulkJob(Base):
     """A bulk VIN search running in the background."""
 
