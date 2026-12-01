@@ -9,6 +9,7 @@ from app.providers.apify import ApifyProvider
 from app.providers.base import Provider
 from app.providers.bidcars import BidCarsProvider
 from app.providers.mock import MockProvider
+from app.providers.websweep import WebSweepProvider
 
 
 def build_providers(settings: Settings) -> list[Provider]:
@@ -56,6 +57,15 @@ def build_providers(settings: Settings) -> list[Provider]:
             )
     if settings.enable_bidcars:
         providers.append(BidCarsProvider(timeout_s=settings.bidcars_timeout_s))
+    if settings.web_search_api_key:
+        providers.append(
+            WebSweepProvider(
+                backend=settings.web_search_provider,
+                api_key=settings.web_search_api_key,
+                results=settings.web_search_results,
+                max_pages=settings.web_search_max_pages,
+            )
+        )
     if settings.enable_mock_provider:
         providers.append(MockProvider())
     return providers

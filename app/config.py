@@ -155,6 +155,12 @@ class Settings(BaseSettings):
     enable_bidcars: bool = True
     bidcars_timeout_s: float = 30.0
 
+    # --- Web-wide VIN search (search API finds pages; Scrapling opens and verifies them) ---
+    web_search_provider: str = "firecrawl"  # firecrawl | brave
+    web_search_api_key: str = ""  # turns the "web" source on when set
+    web_search_results: int = 10  # search results to look at per VIN
+    web_search_max_pages: int = 8  # pages Scrapling opens per VIN
+
     # --- VIN history report ---
     history_free_entries: int = 3  # free plan sees this many latest entries; Pro sees all
 

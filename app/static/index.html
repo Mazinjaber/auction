@@ -373,7 +373,7 @@
         <dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd class="${k === "VIN" ? "mono" : ""}">${esc(v)}</dd>`).join("")}</dl>
         <div class="row" style="align-items:center;gap:12px;margin-top:4px">
           ${url ? `<a class="open" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open listing ↗</a>` : ""}
-          <button class="small est-btn" type="button" data-lot="${esc(JSON.stringify({ source: lot.source, bid: lot.current_bid || 0, location: lot.location || "" }))}">Estimate total cost</button>
+          ${lot.vin_match === "web" ? `<span class="pill" title="${esc((lot.raw && lot.raw.snippet) || "")}">web mention</span>` : `<button class="small est-btn" type="button" data-lot="${esc(JSON.stringify({ source: lot.source, bid: lot.current_bid || 0, location: lot.location || "" }))}">Estimate total cost</button>`}
         </div>
         <div class="est-box"></div>
       </div>
@@ -394,8 +394,9 @@
     const currentKeys = new Set((data.lots || []).map((l) => l.key));
     const past = (data.history || []).filter((h) => !currentKeys.has(h.key));
     const failed = (data.sources || []).filter((s) => !s.ok);
-    const exact = (data.lots || []).filter((l) => l.vin_match !== "partial");
+    const exact = (data.lots || []).filter((l) => !l.vin_match || l.vin_match === "exact");
     const possible = (data.lots || []).filter((l) => l.vin_match === "partial");
+    const web = (data.lots || []).filter((l) => l.vin_match === "web");
 
     $("results").innerHTML = `
       <div class="vehicle panel">
@@ -413,6 +414,9 @@
       ${possible.length ? `<h2>Possible matches (${possible.length})</h2>
         <div class="hint" style="margin:-4px 0 10px">The auction hides the last 6 VIN characters, so these only match the first 11 (same model, year and factory). They could be different cars: open the listing to compare.</div>
         <div class="cards">${possible.map((l) => lotCard(l, false)).join("")}</div>` : ""}
+      ${web.length ? `<h2>Found on the web (${web.length})</h2>
+        <div class="hint" style="margin:-4px 0 10px">Other websites that mention this exact VIN: history sites, dealer ads, forums, mirrors. They may be old or not for sale: open them to check.</div>
+        <div class="cards">${web.map((l) => lotCard(l, false)).join("")}</div>` : ""}
       ${past.length ? `<h2>Previously seen (${past.length})</h2><div class="cards">${past.map((l) => lotCard(l, false)).join("")}</div>` : ""}
     `;
   }
@@ -668,7 +672,7 @@
     $("bulkOut").innerHTML = `<div class="tblwrap"><table class="tbl"><thead><tr><th>VIN</th><th>Result</th><th>Best match</th><th>Sale</th><th>Bid</th></tr></thead><tbody>
       ${rows.map((r) => { const b = r.best || {}; const u = safeUrl(b.url);
         return `<tr><td class="mono"><a href="?vin=${esc(r.vin)}">${esc(r.vin)}</a></td>
-          <td>${esc(r.status)}${r.possible_matches ? `<br><span class="muted">+${esc(r.possible_matches)} possible</span>` : ""}</td>
+          <td>${esc(r.status)}${r.possible_matches ? `<br><span class="muted">+${esc(r.possible_matches)} possible</span>` : ""}${r.web_mentions ? `<br><span class="muted">${esc(r.web_mentions)} web page(s)</span>` : ""}</td>
           <td>${b.source ? `${esc(b.source.toUpperCase())} ${u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(b.lot_id)}</a>` : esc(b.lot_id)}<br><span class="muted">${esc([b.year, b.make, b.model].filter(Boolean).join(" "))} · ${esc(b.location || "")}</span>` : "—"}</td>
           <td>${esc(b.sale_date ? fmtDate(b.sale_date).split(",")[0] : "—")}</td>
           <td>${esc(money(b.current_bid))}</td></tr>`; }).join("")}

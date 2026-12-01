@@ -116,7 +116,8 @@ async def search_all(
     def keep(lot: Lot) -> bool:
         if not vin_matches(vin, lot.vin):
             return False
-        lot.vin_match = "partial" if is_masked(lot.vin or "") else "exact"
+        if lot.vin_match is None:  # sources may pre-label (e.g. "web" mentions)
+            lot.vin_match = "partial" if is_masked(lot.vin or "") else "exact"
         return True
 
     result = await _gather(providers, lambda p: p.search(vin), keep, timeout_s, vin)

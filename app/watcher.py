@@ -63,14 +63,17 @@ async def check_watchlist(
                     session.commit()
                 # Alert only on confirmed VINs. A "partial" match only shares the first 11
                 # characters (often a different car), so we just mention how many there are.
-                exact = [lot for lot in new_lots if lot.vin_match != "partial"]
-                possible = len(new_lots) - len(exact)
-                note = (
-                    f"Also {possible} new possible match(es) with the same first 11 VIN "
-                    "characters (could be other cars). Open the app to check them."
-                    if possible
-                    else None
-                )
+                exact = [lot for lot in new_lots if lot.vin_match == "exact"]
+                possible = sum(1 for lot in new_lots if lot.vin_match == "partial")
+                web = sum(1 for lot in new_lots if lot.vin_match == "web")
+                extras = []
+                if possible:
+                    extras.append(f"{possible} new possible match(es) with the same first 11 VIN "
+                                  "characters (could be other cars)")  # fmt: skip
+                if web:
+                    extras.append(f"{web} new web page(s) mentioning this VIN")
+                note = ("Also " + " and ".join(extras) + ". Open the app to check them."
+                        if extras else None)  # fmt: skip
                 if exact and user:
                     await notify_user(settings, user, vin, exact, client, note=note)
                 results[vin] = max(results[vin], len(new_lots))

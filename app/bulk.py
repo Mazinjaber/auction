@@ -23,7 +23,8 @@ from app.vin import validate_vin
 log = logging.getLogger(__name__)
 _SPLIT = re.compile(r"[\s,;]+")
 CSV_COLUMNS = [
-    "vin", "status", "exact_matches", "possible_matches", "source", "lot_id", "year", "make",
+    "vin", "status", "exact_matches", "possible_matches", "web_mentions", "source", "lot_id",
+    "year", "make",
     "model", "location", "sale_date", "current_bid", "url", "failed_sources",
 ]  # fmt: skip
 
@@ -45,13 +46,17 @@ def parse_vins(raw: str | list[str]) -> tuple[list[str], list[str]]:
 
 
 def _row(vin: str, lots: list[dict[str, Any]], sources: list[dict[str, Any]]) -> dict[str, Any]:
-    exact = [x for x in lots if x.get("vin_match") != "partial"]
-    best = (exact or lots or [None])[0]
+    exact = [x for x in lots if x.get("vin_match") in (None, "exact")]
+    web = [x for x in lots if x.get("vin_match") == "web"]
+    possible = [x for x in lots if x.get("vin_match") == "partial"]
+    best = (exact or possible or web or [None])[0]
+    status = "found" if exact else "possible" if possible else "web only" if web else "not found"
     return {
         "vin": vin,
-        "status": "found" if exact else ("possible" if lots else "not found"),
+        "status": status,
         "exact_matches": len(exact),
-        "possible_matches": len(lots) - len(exact),
+        "possible_matches": len(possible),
+        "web_mentions": len(web),
         "best": best,
         "failed_sources": [s["source"] for s in sources if not s.get("ok")],
     }
@@ -129,6 +134,7 @@ def rows_to_csv(rows: list[dict[str, Any]]) -> str:
                 "status": r["status"],
                 "exact_matches": r["exact_matches"],
                 "possible_matches": r["possible_matches"],
+                "web_mentions": r.get("web_mentions", 0),
                 "source": best.get("source"),
                 "lot_id": best.get("lot_id"),
                 "year": best.get("year"),

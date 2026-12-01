@@ -162,6 +162,7 @@ A VIN search has no location filter, so each source covers **all of its yards / 
 | `hibid` | Thousands of local/independent auction houses (HiBid) | Apify `parseforge/hibid-scraper`, text search | ~$0.03 |
 | `manheim` | **Manheim public auctions** (the lanes of up to 23 locations open to the public; no login) | Apify `recordsdata/manheim-scraper`, VIN lookup | $0 if not found, ~$0.022 if found |
 | `govdeals` | Government fleet vehicles, all states | Apify `scrapersdelight/govdeals-auction-scraper`, keyword search | ~$0.005 |
+| `web` (needs key) | **The whole web**: history sites, dealer ads, marketplaces, forums, mirrors | Search API (Firecrawl/Brave) finds pages with the exact VIN, **Scrapling** opens each one and confirms the VIN is on it | 2 Firecrawl credits (free tier ≈ 500 searches/month) |
 | `iaai` (off) | IAAI direct | Apify `crawloop/iaai-scraper` | never found a VIN in tests, so off; bid.cars covers IAAI |
 
 **About $0.05–0.07 per fresh VIN search** with everything on; the cache makes repeats free.
@@ -173,6 +174,11 @@ such a result may be a different car. The app checks every such "partial" result
 bid.cars: same full VIN → shown as an exact match; different VIN → removed; not on bid.cars
 yet (it lists Copart lots only close to their sale date) → shown separately as a **possible
 match**. Watchlist alerts go out only for exact matches.
+
+**Web mentions** ("Found on the web") are pages that mention the exact VIN outside the
+auctions we search directly. They can be old or not for sale, so they're shown separately,
+never trigger "new listing" alerts, and appear in the history report as web mentions.
+Set `WEB_SEARCH_API_KEY` (a Firecrawl key, `fc-...`) to turn this on.
 
 **Not included (and why):** America's Auto Auction (AAA), ACV, OPENLANE/ADESA and Manheim's
 dealer lanes are dealer-only wholesale auctions behind a login. We don't scrape behind logins;

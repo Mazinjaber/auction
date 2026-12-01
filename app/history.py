@@ -67,7 +67,8 @@ def build_report(session: Session, vin: str, limit: int | None = None) -> dict[s
             .order_by(VehicleHistory.last_seen.desc())
         )
     )
-    exact = [r for r in rows if r.vin_match != "partial"]
+    exact = [r for r in rows if r.vin_match in (None, "exact")]
+    web = [r for r in rows if r.vin_match == "web"]
     entries = [
         {
             "source": r.source,
@@ -102,5 +103,9 @@ def build_report(session: Session, vin: str, limit: int | None = None) -> dict[s
         "odometer_readings": sorted({e["odometer"] for e in entries if e["odometer"]}),
         "entries": shown,
         "hidden_entries": len(entries) - len(shown),
-        "possible_matches": len(rows) - len(exact),
+        "possible_matches": len(rows) - len(exact) - len(web),
+        "web_mentions": [
+            {"site": r.source, "url": (r.data or {}).get("url"), "last_seen": iso(r.last_seen)}
+            for r in web
+        ],
     }

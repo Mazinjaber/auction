@@ -43,8 +43,8 @@ async def send_sale_reminders(
         users = {}
         for sighting, user in rows:
             data = sighting.data or {}
-            if data.get("vin_match") == "partial":
-                continue  # only confirmed cars get reminders
+            if data.get("vin_match") not in (None, "exact"):
+                continue  # only confirmed auction lots get reminders
             when = to_datetime(data.get("sale_date"))
             if when is None or not (now < when <= horizon):
                 continue
