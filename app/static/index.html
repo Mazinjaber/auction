@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<title>Auction VIN Finder</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --panel-2: #1e222b; --border: #2a2f3a;
+    --text: #e8eaef; --muted: #9aa3b2; --accent: #4f8cff; --accent-2: #3a73e0;
+    --ok: #2fb67c; --ok-bg: rgba(47,182,124,.14); --bad: #ef5b5b; --bad-bg: rgba(239,91,91,.14);
+    --warn: #f0b429; --warn-bg: rgba(240,180,41,.12); --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 16px 16px 64px; }
+  header.top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+  h1 { font-size: 19px; margin: 0; letter-spacing: .2px; }
+  h2 { font-size: 15px; margin: 22px 0 10px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .6px; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  input[type=text], input[type=password] {
+    flex: 1 1 220px; min-width: 0; background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 10px; padding: 12px; font-size: 16px;
+  }
+  #vin { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 1.5px; text-transform: uppercase; }
+  input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button { border: 0; border-radius: 10px; padding: 12px 16px; font-size: 15px; font-weight: 600; cursor: pointer;
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: var(--accent-2); }
+  button:disabled { opacity: .55; cursor: progress; }
+  button.small { padding: 6px 10px; font-size: 13px; }
+  .hint { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  .msg { margin-top: 12px; padding: 10px 12px; border-radius: 10px; font-size: 14px; }
+  .msg.warn { background: var(--warn-bg); color: var(--warn); }
+  .msg.err { background: var(--bad-bg); color: var(--bad); }
+  .msg.ok { background: var(--ok-bg); color: var(--ok); }
+  .vehicle { margin-top: 16px; }
+  .vehicle .title { font-size: 20px; font-weight: 700; }
+  .vehicle .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px;
+    font-size: 12px; font-weight: 600; background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); }
+  .pill.ok { background: var(--ok-bg); border-color: transparent; color: var(--ok); }
+  .pill.bad { background: var(--bad-bg); border-color: transparent; color: var(--bad); cursor: help; }
+  .pill.src { color: var(--text); text-transform: uppercase; }
+  .pill.new { background: var(--accent); color: #fff; border-color: transparent; }
+  .cards { display: grid; gap: 12px; }
+  .card { display: grid; grid-template-columns: 120px 1fr; gap: 12px; background: var(--panel);
+    border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; }
+  .card img, .card .noimg { width: 120px; height: 90px; object-fit: cover; border-radius: 8px; background: var(--panel-2); }
+  .card .noimg { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 12px; }
+  .card .name { font-weight: 700; font-size: 16px; }
+  .card dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 8px 0; font-size: 13px; }
+  .card dt { color: var(--muted); }
+  .card dd { margin: 0; overflow-wrap: anywhere; }
+  .card a.open { display: inline-block; margin-top: 4px; color: var(--accent); font-weight: 600; text-decoration: none; }
+  .empty { color: var(--muted); text-align: center; padding: 18px; }
+  details.panel summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; justify-content: space-between; align-items: center; }
+  details.panel summary::-webkit-details-marker { display: none; }
+  details.panel summary::after { content: "▾"; color: var(--muted); }
+  details[open].panel summary::after { content: "▴"; }
+  .wl-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border); }
+  .wl-item:first-child { border-top: 0; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .wl-vin { cursor: pointer; color: var(--accent); }
+  .muted { color: var(--muted); font-size: 12px; }
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,.35);
+    border-top-color: #fff; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (max-width: 420px) {
+    .card { grid-template-columns: 1fr; }
+    .card img { width: 100%; height: 180px; }
+    .card .noimg { width: 100%; height: 44px; }
+    button { flex: 1 1 auto; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <h1>🔎 Auction VIN Finder</h1>
+    <span class="muted" id="sourcesInfo"></span>
+  </header>
+
+  <section class="panel">
+    <form id="searchForm" class="row" autocomplete="off">
+      <input id="vin" type="text" inputmode="text" maxlength="25" placeholder="Enter 17-character VIN" aria-label="VIN" spellcheck="false" autocapitalize="characters">
+      <button id="searchBtn" class="primary" type="submit">Search all</button>
+      <button id="watchBtn" type="button">Watch</button>
+    </form>
+    <div class="hint">Searches every enabled auction at once. Try the demo VIN <a href="#" id="demoLink" class="mono" style="color:var(--accent)">1HGCM82633A004352</a>.</div>
+    <div id="msg"></div>
+  </section>
+
+  <section id="results"></section>
+
+  <h2>Watchlist</h2>
+  <details class="panel" id="wlDetails">
+    <summary><span>Watched VINs <span id="wlCount" class="muted"></span></span></summary>
+    <div style="margin-top:10px" id="wlList"><div class="empty">Loading…</div></div>
+    <div class="row" style="margin-top:10px">
+      <button id="checkBtn" class="small" type="button">Check now</button>
+      <button id="refreshWl" class="small" type="button">Refresh</button>
+    </div>
+    <div id="wlMsg"></div>
+  </details>
+
+  <h2>Settings</h2>
+  <details class="panel">
+    <summary><span>API key</span></summary>
+    <div class="row" style="margin-top:10px">
+      <input id="apiKey" type="password" placeholder="X-API-Key (only if the server requires one)" autocomplete="off">
+      <button id="saveKey" class="small" type="button">Save</button>
+    </div>
+    <div class="hint">Stored only in this browser.</div>
+  </details>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const KEY_STORAGE = "avf_api_key";
+
+  // ---- helpers -----------------------------------------------------------
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const safeUrl = (u) => { try { const x = new URL(String(u)); return /^https?:$/.test(x.protocol) ? x.href : ""; } catch { return ""; } };
+  const money = (v) => (v === null || v === undefined || v === "") ? "—" : "$" + Number(v).toLocaleString(undefined, { maximumFractionDigits: 0 });
+  const miles = (v) => (v === null || v === undefined) ? "—" : Number(v).toLocaleString() + " mi";
+  const fmtDate = (s) => { if (!s) return "—"; const d = new Date(s); return isNaN(d) ? String(s) : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }); };
+  const cleanVin = (s) => String(s || "").toUpperCase().replace(/[\s-]+/g, "");
+
+  const storage = {
+    get(k) { try { return localStorage.getItem(k) || ""; } catch { return ""; } },
+    set(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* private mode */ } },
+  };
+
+  async function api(path, opts = {}) {
+    const headers = { ...(opts.headers || {}) };
+    const key = storage.get(KEY_STORAGE);
+    if (key) headers["X-API-Key"] = key;
+    if (opts.body) headers["Content-Type"] = "application/json";
+    const res = await fetch(path, { ...opts, headers });
+    let data = null;
+    if (res.status !== 204) { try { data = await res.json(); } catch { data = null; } }
+    if (!res.ok) {
+      let detail = data && data.detail;
+      if (Array.isArray(detail)) detail = detail.map((d) => d.msg).join("; ");
+      const err = new Error(detail || `Request failed (${res.status})`);
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  }
+
+  function showMsg(el, text, kind = "err") { el.innerHTML = text ? `<div class="msg ${kind}">${esc(text)}</div>` : ""; }
+
+  function setBusy(btn, busy, label) {
+    btn.disabled = busy;
+    btn.innerHTML = busy ? `<span class="spinner"></span>${esc(label)}` : esc(btn.dataset.label || label);
+  }
+
+  // ---- rendering ---------------------------------------------------------
+  function lotCard(lot, isNew) {
+    const ymm = [lot.year, lot.make, lot.model].filter(Boolean).join(" ") || "Unknown vehicle";
+    const img = safeUrl(lot.image_url);
+    const url = safeUrl(lot.url);
+    const rows = [
+      ["Damage", lot.damage], ["Title", lot.title_type], ["Miles", miles(lot.odometer)],
+      ["Sale", fmtDate(lot.sale_date)], ["Bid", money(lot.current_bid)],
+      ["Buy now", lot.buy_now ? money(lot.buy_now) : null], ["Location", lot.location], ["VIN", lot.vin],
+    ].filter(([, v]) => v !== null && v !== undefined && v !== "");
+    if (lot.last_seen) rows.push(["Last seen", fmtDate(lot.last_seen)]);
+    return `<article class="card">
+      ${img ? `<img src="${esc(img)}" alt="${esc(ymm)}" loading="lazy" referrerpolicy="no-referrer">` : `<div class="noimg">No photo</div>`}
+      <div>
+        <div class="name">${esc(ymm)}</div>
+        <div class="pills">
+          <span class="pill src">${esc(lot.source)}</span>
+          <span class="pill">Lot ${esc(lot.lot_id)}</span>
+          ${isNew ? `<span class="pill new">NEW</span>` : ""}
+        </div>
+        <dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd class="${k === "VIN" ? "mono" : ""}">${esc(v)}</dd>`).join("")}</dl>
+        ${url ? `<a class="open" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open listing ↗</a>` : ""}
+      </div>
+    </article>`;
+  }
+
+  function renderResults(data) {
+    const v = data.vehicle || {};
+    const title = [v.year, v.make, v.model, v.trim].filter(Boolean).join(" ") || data.vin;
+    const sub = [v.body, v.drive, v.engine_liters ? Number(v.engine_liters).toFixed(1) + "L" : null, v.cylinders ? v.cylinders + " cyl" : null, v.fuel, v.plant_country].filter(Boolean).join(" · ");
+    const pills = (data.sources || []).map((s) => s.ok
+      ? `<span class="pill ok" title="${esc(s.seconds)}s">● ${esc(s.source)} · ${esc(s.count)}</span>`
+      : `<span class="pill bad" title="${esc(s.error || "error")}">● ${esc(s.source)} · error</span>`).join("");
+    const newKeys = new Set(data.new_lot_keys || []);
+    const currentKeys = new Set((data.lots || []).map((l) => l.key));
+    const past = (data.history || []).filter((h) => !currentKeys.has(h.key));
+    const failed = (data.sources || []).filter((s) => !s.ok);
+
+    $("results").innerHTML = `
+      <div class="vehicle panel">
+        <div class="title">${esc(title)}</div>
+        <div class="sub"><span class="mono">${esc(data.vin)}</span>${sub ? " · " + esc(sub) : ""}</div>
+        ${v.nhtsa_note ? `<div class="hint">NHTSA: ${esc(v.nhtsa_note)}</div>` : ""}
+        ${data.vin_warning ? `<div class="msg warn">⚠ ${esc(data.vin_warning)}</div>` : ""}
+        <div class="pills">${pills || `<span class="pill bad">No sources enabled</span>`}
+          ${data.cached ? `<span class="pill" title="Cached at ${esc(fmtDate(data.cached_at))}">cached</span>` : ""}</div>
+        ${failed.length ? `<div class="hint">Some sources failed — hover/tap the red pill for details. Results from the others are shown.</div>` : ""}
+      </div>
+      <h2>Listings (${esc((data.lots || []).length)})</h2>
+      <div class="cards">${(data.lots || []).map((l) => lotCard(l, newKeys.has(l.key))).join("") || `<div class="empty panel">No current listings found for this VIN.</div>`}</div>
+      ${past.length ? `<h2>Previously seen (${past.length})</h2><div class="cards">${past.map((l) => lotCard(l, false)).join("")}</div>` : ""}
+    `;
+  }
+
+  // ---- actions -----------------------------------------------------------
+  async function doSearch(fresh = false) {
+    const vin = cleanVin($("vin").value);
+    $("vin").value = vin;
+    if (vin.length !== 17) { showMsg($("msg"), "A VIN has exactly 17 characters."); return; }
+    showMsg($("msg"), "");
+    setBusy($("searchBtn"), true, "Searching…");
+    $("results").innerHTML = `<div class="empty">Searching every source… this can take up to a minute or two.</div>`;
+    try {
+      const data = await api(`/api/search?vin=${encodeURIComponent(vin)}${fresh ? "&fresh=true" : ""}`);
+      renderResults(data);
+      try { history.replaceState(null, "", `?vin=${encodeURIComponent(vin)}`); } catch { /* ignore */ }
+    } catch (e) {
+      $("results").innerHTML = "";
+      showMsg($("msg"), e.status === 401 ? "Unauthorized: set your API key in Settings below." : e.message);
+    } finally { setBusy($("searchBtn"), false, "Search all"); }
+  }
+
+  async function addWatch() {
+    const vin = cleanVin($("vin").value);
+    if (vin.length !== 17) { showMsg($("msg"), "Enter a 17-character VIN to watch."); return; }
+    try {
+      await api("/api/watchlist", { method: "POST", body: JSON.stringify({ vin }) });
+      showMsg($("msg"), `Watching ${vin}. You'll be alerted when a new listing appears.`, "ok");
+      loadWatchlist();
+    } catch (e) { showMsg($("msg"), e.message, e.status === 409 ? "warn" : "err"); }
+  }
+
+  async function loadWatchlist() {
+    try {
+      const items = await api("/api/watchlist");
+      $("wlCount").textContent = `(${items.length})`;
+      $("wlList").innerHTML = items.length ? items.map((w) => `
+        <div class="wl-item">
+          <div>
+            <div class="mono wl-vin" data-vin="${esc(w.vin)}">${esc(w.vin)}</div>
+            <div class="muted">${w.note ? esc(w.note) + " · " : ""}checked: ${esc(w.last_checked_at ? fmtDate(w.last_checked_at) : "never")}</div>
+          </div>
+          <button class="small" data-remove="${esc(w.vin)}" type="button">Remove</button>
+        </div>`).join("") : `<div class="empty">No watched VINs yet.</div>`;
+    } catch (e) {
+      $("wlList").innerHTML = `<div class="empty">${esc(e.status === 401 ? "Set your API key to see the watchlist." : e.message)}</div>`;
+    }
+  }
+
+  $("wlList").addEventListener("click", async (ev) => {
+    const rm = ev.target.closest("[data-remove]");
+    if (rm) {
+      const vin = rm.dataset.remove;
+      try { await api(`/api/watchlist/${encodeURIComponent(vin)}`, { method: "DELETE" }); loadWatchlist(); }
+      catch (e) { showMsg($("wlMsg"), e.message); }
+      return;
+    }
+    const pick = ev.target.closest("[data-vin]");
+    if (pick) { $("vin").value = pick.dataset.vin; doSearch(); window.scrollTo({ top: 0, behavior: "smooth" }); }
+  });
+
+  $("checkBtn").dataset.label = "Check now";
+  $("checkBtn").addEventListener("click", async () => {
+    setBusy($("checkBtn"), true, "Checking…");
+    try {
+      const r = await api("/api/watchlist/check", { method: "POST" });
+      const total = Object.values(r.new_lots_per_vin || {}).reduce((a, b) => a + b, 0);
+      showMsg($("wlMsg"), total ? `${total} new listing(s) found — alerts sent.` : "No new listings.", total ? "ok" : "warn");
+      loadWatchlist();
+    } catch (e) { showMsg($("wlMsg"), e.message); }
+    finally { setBusy($("checkBtn"), false, "Check now"); }
+  });
+
+  $("searchBtn").dataset.label = "Search all";
+  $("searchForm").addEventListener("submit", (ev) => { ev.preventDefault(); doSearch(); });
+  $("watchBtn").addEventListener("click", addWatch);
+  $("refreshWl").addEventListener("click", loadWatchlist);
+  $("demoLink").addEventListener("click", (ev) => { ev.preventDefault(); $("vin").value = "1HGCM82633A004352"; doSearch(); });
+  $("apiKey").value = storage.get(KEY_STORAGE);
+  $("saveKey").addEventListener("click", () => {
+    storage.set(KEY_STORAGE, $("apiKey").value.trim());
+    showMsg($("msg"), "API key saved in this browser.", "ok");
+    loadWatchlist();
+  });
+
+  fetch("/health").then((r) => r.json()).then((h) => {
+    $("sourcesInfo").textContent = h.sources && h.sources.length ? "Sources: " + h.sources.join(", ") : "No sources enabled";
+  }).catch(() => {});
+
+  loadWatchlist();
+  const initial = new URLSearchParams(location.search).get("vin");
+  if (initial) { $("vin").value = initial; doSearch(); }
+})();
+</script>
+</body>
+</html>
