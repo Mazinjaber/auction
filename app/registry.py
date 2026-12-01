@@ -37,7 +37,9 @@ def build_providers(settings: Settings) -> list[Provider]:
                     token=settings.apify_token,
                     timeout_s=settings.apify_timeout_s,
                     source_field=settings.copart_source_field or None,
-                    keyword_template=settings.copart_keyword_template,
+                    keyword_template=_with_states(
+                        settings.copart_keyword_template, "locationStates", states, single=False
+                    ),
                 )
             )
         if settings.enable_iaai:
@@ -59,10 +61,14 @@ def build_providers(settings: Settings) -> list[Provider]:
             if states and spec.get("country", "US") != "US":
                 continue  # e.g. Copart Canada when the search is limited to US states
             template = spec["input_template"]
+            keyword_template = spec.get("keyword_template")
             if spec.get("state_field"):
-                template = _with_states(
-                    template, spec["state_field"], states, single=bool(spec.get("state_single"))
-                )
+                single = bool(spec.get("state_single"))
+                template = _with_states(template, spec["state_field"], states, single=single)
+                if keyword_template:
+                    keyword_template = _with_states(
+                        keyword_template, spec["state_field"], states, single=single
+                    )
             names.add(spec["name"])
             providers.append(
                 ApifyProvider(
@@ -72,7 +78,7 @@ def build_providers(settings: Settings) -> list[Provider]:
                     token=settings.apify_token,
                     timeout_s=float(spec.get("timeout_s") or settings.apify_timeout_s),
                     source_field=spec.get("source_field"),
-                    keyword_template=spec.get("keyword_template"),
+                    keyword_template=keyword_template,
                 )
             )
     if settings.enable_bidcars:

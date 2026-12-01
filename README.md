@@ -6,8 +6,10 @@ history of every lot you've seen. You can **watch** VINs and **save searches** (
 to get an alert (Discord/Slack webhook or email) when a new listing appears. It has accounts, Free/Pro
 plans with Stripe billing, and a Docker setup ready to deploy.
 
-> **Status:** All 5 phases are built and deployed. Real VIN lookups verified on Copart, IAAI
-> (via bid.cars), HiBid and GovDeals. See "Sources" below and `CLAUDE.md` for the roadmap.
+> **Status:** Built, deployed and verified live at https://auction-vin-finder.onrender.com.
+> Real VIN lookups verified on Copart, IAAI (via bid.cars), HiBid, GovDeals, Manheim public
+> lanes, Public Surplus and the open web. Live site is limited to Texas (`ALLOWED_STATES=TX`).
+> Waiting on the owner: Twilio (SMS), Telegram bot, Stripe keys, SMTP (email).
 
 ---
 
@@ -79,6 +81,9 @@ Interactive docs: `/docs`.
 | POST | `/api/me/test-alert` | Send a sample alert to every channel you set up |
 | POST | `/api/telegram/webhook` | Telegram bot webhook (secret header checked) |
 | POST | `/api/admin/telegram/setup` | Admin: point the Telegram bot at this server |
+| POST | `/api/auth/forgot` | `{email}` → emails a reset link (same answer for any email) |
+| POST | `/api/auth/reset` | `{token, password}` → new password + logged in (link works once, 1 hour) |
+| POST | `/api/auth/admin-reset-link` | Admin: `{email}` → reset link to send a customer yourself |
 | POST | `/api/admin/users/plan` | Admin (`X-API-Key`) only: `{email, plan: free|pro}` sets a plan by hand |
 | DELETE | `/api/admin/users/{email}` | Admin only: deletes a user and all their data |
 

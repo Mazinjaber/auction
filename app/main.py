@@ -229,7 +229,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     },
                 )
 
-    @app.get("/health")
+    @app.api_route("/health", methods=["GET", "HEAD"])
     async def health(request: Request) -> JSONResponse:
         db_ok = True
         try:
@@ -244,13 +244,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         }
         return JSONResponse(body, status_code=200 if db_ok else 503)
 
-    @app.get("/ping", include_in_schema=False)
+    @app.api_route("/ping", methods=["GET", "HEAD"], include_in_schema=False)
     async def ping() -> dict[str, bool]:
         """Liveness only (no database). Use this for keep-awake pings and platform health checks
         so a sleeping serverless database (e.g. Neon) isn't woken every few seconds."""
         return {"ok": True}
 
-    @app.get("/", include_in_schema=False)
+    @app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
     async def index() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html")
 

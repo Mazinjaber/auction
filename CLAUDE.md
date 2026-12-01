@@ -28,13 +28,13 @@ Guidance for Claude Code working in this repo.
 13. Test fixtures must not contain personal data (strip seller names/emails/phones).
 14. `vehicle_history` is shared (public auction data only, never user info). Per-user data stays
     in `lot_sightings` / `watched_vins`.
+15. Bulk jobs run in-process; startup marks interrupted jobs failed so users can rerun them.
 16. Index crawlers must be polite: honor robots.txt, pause between requests, only fetch
     listing pages. An empty crawl never deactivates the index (site down != no listings).
 17. `ALLOWED_STATES` (live: `TX`) limits every search: narrow sources where supported, then
     `aggregator.filter_region` drops lots located elsewhere (unknown location kept).
 18. The live server has 512 MB RAM: cap fetched pages (`MAX_PAGE_BYTES`), avoid DOM trees for
     arbitrary pages, keep concurrency low. Check Render events for `oomKilled` after changes.
-15. Bulk jobs run in-process; startup marks interrupted jobs failed so users can rerun them.
 
 ## Layout
 - `app/main.py` app factory `create_app(settings)`, lifespan, middleware, routes
@@ -62,6 +62,8 @@ Guidance for Claude Code working in this repo.
 - [x] Deployed (free): Render + Neon, see "Live deployment"
 - [x] Features: VIN history & price report, landed-cost calculator, bulk VIN search,
       alerts via ntfy push / Telegram / SMS + 24h sale reminders (migration 0003)
+- [x] Texas-only region, web-wide search, Manheim, Public Surplus index, per-source timeouts,
+      password reset, HEAD for uptime monitors; bid.cars verified from Render
 - [x] Phase 5: Dockerfile (non-root), compose (api + postgres), JSON logs, /health DB check,
       Sentry, rate limits, Postgres job lock, GitHub Actions CI, DigitalOcean deploy guide
 
@@ -76,11 +78,13 @@ Guidance for Claude Code working in this repo.
 - Keep-awake: UptimeRobot pings `/ping` every 5 minutes.
 - Region: `ALLOWED_STATES=TX` (Texas only). Web search on (`WEB_SEARCH_API_KEY`, Firecrawl).
 - Watchlist check every 3 hours (`WATCH_INTERVAL_MINUTES=180` on Render).
+- Demo source off in production (`ENABLE_MOCK_PROVIDER=false`). Phone push alerts are urgent.
 - SMS: code ready (Twilio, Pro/admin only); waiting on the owner's Twilio toll-free number +
   verification and `TWILIO_*` env vars on Render.
 
 ## Next tasks
-1. Check bid.cars works from Render's servers (datacenter IPs may be blocked more often).
-2. Password reset + email verification (needs SMTP).
+1. Owner setup (no code needed): Twilio toll-free number + `TWILIO_*` (SMS), Telegram bot
+   (`TELEGRAM_*` + POST /api/admin/telegram/setup), Stripe test keys, SMTP (emails + resets).
+2. Email verification on signup (needs SMTP).
 3. Move rate limits to Redis if running more than 1 instance.
-4. Replace scraper providers with a licensed data feed before charging customers (see README legal note).
+4. Replace scraper providers with a licensed data feed before charging customers (README legal note).

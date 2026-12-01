@@ -123,8 +123,19 @@
         <button id="signupBtn" type="button">Create account</button>
       </div>
     </form>
+    <div class="hint"><a href="#" id="forgotLink" style="color:var(--accent)">Forgot password?</a></div>
     <div class="hint">Free plan: 3 watched VINs and 10 searches a day. Pro: unlimited + saved searches.</div>
     <div id="authMsg"></div>
+  </section>
+
+  <!-- Password reset (opened from an emailed link: /?reset=...) -->
+  <section id="resetView" class="panel" hidden>
+    <h2 style="margin-top:0">Choose a new password</h2>
+    <form id="resetForm" class="stack">
+      <input id="newPassword" type="password" placeholder="New password (8+ characters)" autocomplete="new-password" minlength="8" required>
+      <button id="resetBtn" class="primary" type="submit">Save new password</button>
+    </form>
+    <div id="resetMsg"></div>
   </section>
 
   <!-- Logged-in view -->
@@ -135,7 +146,7 @@
         <button id="searchBtn" class="primary" type="submit">Search all</button>
         <button id="watchBtn" type="button">Watch</button>
       </form>
-      <div class="hint">Searches every enabled auction at once. Try the demo VIN <a href="#" id="demoLink" class="mono" style="color:var(--accent)">1HGCM82633A004352</a>. <span id="usageInfo"></span></div>
+      <div class="hint">Searches every enabled auction at once.<span id="demoHint" hidden> Try the demo VIN <a href="#" id="demoLink" class="mono" style="color:var(--accent)">1HGCM82633A004352</a>.</span> <span id="usageInfo"></span></div>
       <div id="msg"></div>
     </section>
 
@@ -564,6 +575,7 @@
   $("watchBtn").addEventListener("click", addWatch);
   $("refreshWl").addEventListener("click", loadWatchlist);
   $("demoLink").addEventListener("click", (ev) => { ev.preventDefault(); $("vin").value = "1HGCM82633A004352"; doSearch(); });
+  fetch("/health").then((r) => r.json()).then((h) => { $("demoHint").hidden = !(h.sources || []).includes("mock"); }).catch(() => {});
   $("authForm").addEventListener("submit", (ev) => { ev.preventDefault(); authSubmit("login"); });
   $("signupBtn").addEventListener("click", () => authSubmit("signup"));
   $("logoutBtn").addEventListener("click", () => { showLoggedOut("You're logged out."); });
@@ -760,7 +772,35 @@
     finally { setBusy($("testAlert"), false); }
   });
 
+  $("forgotLink").addEventListener("click", async (ev) => {
+    ev.preventDefault();
+    const email = $("email").value.trim();
+    if (!email) { showMsg($("authMsg"), "Type your email above first, then tap Forgot password.", "warn"); return; }
+    try {
+      const r = await api("/api/auth/forgot", { method: "POST", body: JSON.stringify({ email }) });
+      showMsg($("authMsg"), r.message, r.email_enabled ? "ok" : "warn");
+    } catch (e) { showMsg($("authMsg"), e.message); }
+  });
+  $("resetForm").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const token = new URLSearchParams(location.search).get("reset");
+    setBusy($("resetBtn"), true, "Saving…");
+    try {
+      const r = await api("/api/auth/reset", { method: "POST", body: JSON.stringify({ token, password: $("newPassword").value }) });
+      storage.set(TOKEN_STORAGE, r.access_token);
+      try { history.replaceState(null, "", "/"); } catch { /* ignore */ }
+      $("resetView").hidden = true;
+      await startApp();
+      showMsg($("msg"), "Password changed. You're logged in.", "ok");
+    } catch (e) { showMsg($("resetMsg"), e.message); }
+    finally { setBusy($("resetBtn"), false); }
+  });
+
   async function startApp() {
+    if (new URLSearchParams(location.search).get("reset")) {
+      $("authView").hidden = true; $("appView").hidden = true; $("resetView").hidden = false;
+      return false;
+    }
     if (!storage.get(TOKEN_STORAGE) && !storage.get(KEY_STORAGE)) { showLoggedOut(); return false; }
     if (!(await loadMe())) { showLoggedOut(); return false; }
     loadWatchlist(); loadSaved(); loadChannels(); loadLatestBulk();
