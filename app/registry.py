@@ -13,15 +13,27 @@ from app.providers.mock import MockProvider
 from app.providers.websweep import WebSweepProvider
 
 
+def _with_states(template: str | dict, field: str, states: list[str], single: bool) -> dict:
+    """Add a state filter to an actor input template (only when the region is limited)."""
+    tpl = json.loads(template) if isinstance(template, str) else dict(template)
+    if states and not (single and len(states) > 1):
+        tpl[field] = states[0] if single else states
+    return tpl
+
+
 def build_providers(settings: Settings) -> list[Provider]:
     providers: list[Provider] = []
+    states = sorted(settings.allowed_state_set)
     if settings.apify_token:
         if settings.enable_copart:
             providers.append(
                 ApifyProvider(
                     name="copart",
                     actor_id=settings.copart_actor_id,
-                    input_template=settings.copart_input_template,
+                    # Copart filters yards by state server-side (verified with "TX").
+                    input_template=_with_states(
+                        settings.copart_input_template, "locationStates", states, single=False
+                    ),
                     token=settings.apify_token,
                     timeout_s=settings.apify_timeout_s,
                     source_field=settings.copart_source_field or None,
@@ -44,12 +56,19 @@ def build_providers(settings: Settings) -> list[Provider]:
         for spec in json.loads(settings.extra_apify_sources or "[]"):
             if not spec.get("enabled", True) or spec["name"] in names:
                 continue
+            if states and spec.get("country", "US") != "US":
+                continue  # e.g. Copart Canada when the search is limited to US states
+            template = spec["input_template"]
+            if spec.get("state_field"):
+                template = _with_states(
+                    template, spec["state_field"], states, single=bool(spec.get("state_single"))
+                )
             names.add(spec["name"])
             providers.append(
                 ApifyProvider(
                     name=spec["name"],
                     actor_id=spec["actor_id"],
-                    input_template=spec["input_template"],
+                    input_template=template,
                     token=settings.apify_token,
                     timeout_s=float(spec.get("timeout_s") or settings.apify_timeout_s),
                     source_field=spec.get("source_field"),

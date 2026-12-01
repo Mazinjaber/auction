@@ -105,8 +105,40 @@ async def verify_partials(
     return [lot for lot in lots if lot.key not in drop]
 
 
+def filter_region(result: SearchResult, states: frozenset[str]) -> SearchResult:
+    """Keep only results in `states`. Auction lots with a known state elsewhere are removed;
+    lots whose location can't be read are kept (we can't prove they're outside). Web mentions
+    are kept only when their page mentions one of the states."""
+    from app.costs import mentions_state, state_from_location
+
+    if not states:
+        return result
+    kept, dropped = [], {}
+    for lot in result.lots:
+        if lot.vin_match == "web":
+            text = " ".join(str(x) for x in (lot.model, lot.location, (lot.raw or {}).get(
+                "page_title"), (lot.raw or {}).get("snippet")) if x)  # fmt: skip
+            ok = mentions_state(text, states)
+        else:
+            state = state_from_location(lot.location)
+            ok = state is None or state in states
+        if ok:
+            kept.append(lot)
+        else:  # bid.cars lots are labeled copart/iaai but were counted under "bidcars"
+            src = "bidcars" if (lot.raw or {}).get("via") == "bid.cars" else lot.source
+            dropped[src] = dropped.get(src, 0) + 1
+    for status in result.sources:
+        status.count = max(0, status.count - dropped.get(status.source, 0))
+    result.lots = kept
+    return result
+
+
 async def search_all(
-    providers: list[Provider], vin: str, timeout_s: float, verify: VerifyFn | None = None
+    providers: list[Provider],
+    vin: str,
+    timeout_s: float,
+    verify: VerifyFn | None = None,
+    states: frozenset[str] = frozenset(),
 ) -> SearchResult:
     """Search every provider for one VIN; keep exact or masked matches only.
 
@@ -135,12 +167,13 @@ async def search_all(
             status.count = max(0, status.count - dropped.get(status.source, 0))
         result.lots = kept
         result.lots.sort(key=lambda lot: (lot.vin_match != "exact", _sort_key(lot)))
-    return result
+    return filter_region(result, states)
 
 
 async def search_keywords_all(
-    providers: list[Provider], query: str, timeout_s: float
+    providers: list[Provider], query: str, timeout_s: float, states: frozenset[str] = frozenset()
 ) -> SearchResult:
     """Free-text search on every provider that supports it (saved searches); caller filters."""
     able = [p for p in providers if p.supports_keywords]
-    return await _gather(able, lambda p: p.search_keywords(query), bool, timeout_s, query)
+    result = await _gather(able, lambda p: p.search_keywords(query), bool, timeout_s, query)
+    return filter_region(result, states)

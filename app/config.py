@@ -27,6 +27,7 @@ DEFAULT_EXTRA_SOURCES = json.dumps(
     [
         {
             "name": "copart_ca",
+            "country": "CA",  # skipped when ALLOWED_STATES limits the search to US states
             "actor_id": "memo23/copart-scraper",
             "enabled": True,
             "input_template": {"site": "ca", "vin": "{vin11}", "maxItems": 10},
@@ -36,6 +37,9 @@ DEFAULT_EXTRA_SOURCES = json.dumps(
             "name": "hibid",
             "actor_id": "parseforge/hibid-scraper",
             "enabled": True,
+            # With ALLOWED_STATES set to one state, HiBid searches only that state's sellers.
+            "state_field": "state",
+            "state_single": True,
             "input_template": {
                 "mode": "lots",
                 "searchText": "{vin}",
@@ -130,6 +134,11 @@ class Settings(BaseSettings):
     rate_limit_search_per_minute_ip: int = 30
     rate_limit_auth_per_minute_ip: int = 10
 
+    # --- Region ---
+    # Comma-separated US state codes, e.g. "TX". Empty = everywhere. When set, sources that
+    # support it only fetch those states, and any result located elsewhere is removed.
+    allowed_states: str = ""
+
     # --- Search ---
     search_timeout_s: float = 150.0  # whole-search cap per source
     require_check_digit: bool = False
@@ -221,6 +230,10 @@ class Settings(BaseSettings):
         ):
             raise ValueError("EXTRA_APIFY_SOURCES: a list of {name, actor_id, input_template}")
         return v or "[]"
+
+    @property
+    def allowed_state_set(self) -> frozenset[str]:
+        return frozenset(s.strip().upper() for s in self.allowed_states.split(",") if s.strip())
 
     @field_validator("jwt_secret")
     @classmethod

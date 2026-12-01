@@ -44,7 +44,9 @@ async def check_watchlist(
     for vin, user_ids in watchers.items():
         results[vin] = 0
         try:
-            res = await search_all(providers, vin, settings.search_timeout_s)
+            res = await search_all(
+                providers, vin, settings.search_timeout_s, states=settings.allowed_state_set
+            )
         except Exception:  # one bad VIN must not stop the rest
             log.exception("watch search failed for %s", vin)
             continue

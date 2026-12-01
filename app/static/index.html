@@ -323,7 +323,8 @@
     $("planBadge").textContent = u.is_admin ? "ADMIN" : u.plan.toUpperCase();
     $("planBadge").className = "pill " + (u.plan === "pro" || u.is_admin ? "ok" : "");
     $("acctEmail").textContent = u.email;
-    $("usageInfo").textContent = `Searches today: ${limitText(use.searches_today, lim.searches_per_day)}.`;
+    const region = (me.allowed_states || []).length ? ` Showing auctions in ${me.allowed_states.join(", ")} only.` : "";
+    $("usageInfo").textContent = `Searches today: ${limitText(use.searches_today, lim.searches_per_day)}.${region}`;
     $("planInfo").innerHTML = `Plan: <b>${esc(u.plan)}</b>${u.subscription_status ? ` (${esc(u.subscription_status)})` : ""}<br>
       <span class="muted">Searches today ${esc(limitText(use.searches_today, lim.searches_per_day))} ·
       Watched ${esc(limitText(use.watched, lim.max_watched))} ·

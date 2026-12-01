@@ -268,6 +268,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "user": user.to_dict(),
             "usage": usage(session, user, cfg),
             "billing_enabled": bool(cfg.stripe_secret_key and cfg.stripe_price_id_pro),
+            "allowed_states": sorted(cfg.allowed_state_set),
         }
 
     @api.patch("/me")
@@ -316,7 +317,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         providers = request.app.state.providers
         vehicle, result = await asyncio.gather(
             decode_vin(vin, client=request.app.state.http, timeout_s=cfg.nhtsa_timeout_s),
-            search_all(providers, vin, cfg.search_timeout_s),
+            search_all(providers, vin, cfg.search_timeout_s, states=cfg.allowed_state_set),
         )
         log_search(session, user, vin)
         new_lots = record_sightings(session, user.id, vin, result.lots)

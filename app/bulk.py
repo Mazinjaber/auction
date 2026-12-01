@@ -72,7 +72,9 @@ async def _search_one(app: FastAPI, user: User, vin: str) -> dict[str, Any]:
             record_sightings(session, user.id, vin, lots)
             record_history(session, vin, lots)
         return _row(vin, cached.get("lots", []), cached.get("sources", []))
-    res = await search_all(app.state.providers, vin, cfg.search_timeout_s)
+    res = await search_all(
+        app.state.providers, vin, cfg.search_timeout_s, states=cfg.allowed_state_set
+    )
     lots = [lot.to_dict() for lot in res.lots]
     sources = [s.to_dict() for s in res.sources]
     with app.state.session_factory() as session:

@@ -44,6 +44,19 @@ STATE_CENTERS: dict[str, tuple[float, float]] = {
     "UT": (39.3, -111.7), "VT": (44.1, -72.7), "VA": (37.5, -78.9), "WA": (47.4, -120.5),
     "WV": (38.6, -80.6), "WI": (44.6, -89.9), "WY": (43.0, -107.6),
 }  # fmt: skip
+STATE_NAMES = {
+    "AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California",
+    "CO": "Colorado", "CT": "Connecticut", "DE": "Delaware", "DC": "District of Columbia",
+    "FL": "Florida", "GA": "Georgia", "HI": "Hawaii", "ID": "Idaho", "IL": "Illinois",
+    "IN": "Indiana", "IA": "Iowa", "KS": "Kansas", "KY": "Kentucky", "LA": "Louisiana",
+    "ME": "Maine", "MD": "Maryland", "MA": "Massachusetts", "MI": "Michigan", "MN": "Minnesota",
+    "MS": "Mississippi", "MO": "Missouri", "MT": "Montana", "NE": "Nebraska", "NV": "Nevada",
+    "NH": "New Hampshire", "NJ": "New Jersey", "NM": "New Mexico", "NY": "New York",
+    "NC": "North Carolina", "ND": "North Dakota", "OH": "Ohio", "OK": "Oklahoma", "OR": "Oregon",
+    "PA": "Pennsylvania", "RI": "Rhode Island", "SC": "South Carolina", "SD": "South Dakota",
+    "TN": "Tennessee", "TX": "Texas", "UT": "Utah", "VT": "Vermont", "VA": "Virginia",
+    "WA": "Washington", "WV": "West Virginia", "WI": "Wisconsin", "WY": "Wyoming",
+}  # fmt: skip
 _STATE_PATTERNS = (
     re.compile(r"^([A-Z]{2})\s*-\s"),  # "TX - HOUSTON" (Copart)
     re.compile(r"\(([A-Z]{2})\)"),  # "Providence (RI)" (bid.cars / IAAI)
@@ -60,6 +73,19 @@ def state_from_location(location: str | None) -> str | None:
         if m and m.group(1) in STATE_CENTERS:
             return m.group(1)
     return None
+
+
+def mentions_state(text: str | None, states: frozenset[str]) -> bool:
+    """Does free text (a web page title/snippet) mention one of these states?"""
+    if not text:
+        return False
+    for code in states:
+        name = STATE_NAMES.get(code)
+        if (name and re.search(rf"\b{re.escape(name)}\b", text, re.I)) or re.search(
+            rf"(?:,|\()\s*{code}\b", text
+        ):
+            return True
+    return False
 
 
 def road_miles(from_state: str, to_state: str) -> float:

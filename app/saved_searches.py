@@ -93,7 +93,9 @@ async def run_saved_searches(
     out: dict[int, dict[str, Any]] = {}
     for query, ids in by_query.items():
         try:
-            res = await search_keywords_all(providers, query, settings.search_timeout_s)
+            res = await search_keywords_all(
+                providers, query, settings.search_timeout_s, states=settings.allowed_state_set
+            )
         except Exception:
             log.exception("saved search query failed: %s", query)
             continue
