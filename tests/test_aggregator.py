@@ -35,6 +35,7 @@ async def test_merges_sorts_and_dedupes():
     b = FakeProvider("iaai", [lot("iaai", "9", vin="1HGCM82633A******", sale_date="2026-12-05")])
     res = await search_all([a, b], VIN, timeout_s=5)
     assert [x.key for x in res.lots] == ["iaai:9", "copart:1", "copart:2"]
+    assert [x.vin_match for x in res.lots] == ["partial", "exact", "exact"]
     assert {s.source: (s.ok, s.count) for s in res.sources} == {
         "copart": (True, 3),
         "iaai": (True, 1),

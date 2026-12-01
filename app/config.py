@@ -9,8 +9,16 @@ from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_ACTOR = "spry_frame/iaai-copart-vehicle-auction-scraper"
-DEFAULT_COPART_INPUT = '{"copartKeywords": ["{vin}"], "maxItems": 20}'
-DEFAULT_IAAI_INPUT = '{"keywords": ["{vin}"], "maxItems": 20}'
+# Every search field is set explicitly: Apify fills missing fields with the actor's defaults,
+# and this actor's `searchUrls` default is an IAAI Toyota search (paid, irrelevant results).
+DEFAULT_COPART_INPUT = (
+    '{"copartKeywords": ["{vin}"], "keywords": [], "searchUrls": [], '
+    '"copartSearchUrls": [], "maxItems": 5}'
+)
+DEFAULT_IAAI_INPUT = (
+    '{"keywords": ["{vin}"], "copartKeywords": [], "searchUrls": [], '
+    '"copartSearchUrls": [], "maxItems": 5}'
+)
 
 
 class Settings(BaseSettings):
@@ -38,11 +46,11 @@ class Settings(BaseSettings):
     enable_copart: bool = True
     copart_actor_id: str = DEFAULT_ACTOR
     copart_input_template: str = DEFAULT_COPART_INPUT
-    copart_source_field: str = ""
+    copart_source_field: str = "source"
     enable_iaai: bool = True
     iaai_actor_id: str = DEFAULT_ACTOR
     iaai_input_template: str = DEFAULT_IAAI_INPUT
-    iaai_source_field: str = ""
+    iaai_source_field: str = "source"
 
     # --- VIN decode ---
     nhtsa_timeout_s: float = 10.0

@@ -183,6 +183,7 @@
           <span class="pill src">${esc(lot.source)}</span>
           <span class="pill">Lot ${esc(lot.lot_id)}</span>
           ${isNew ? `<span class="pill new">NEW</span>` : ""}
+          ${lot.vin_match === "partial" ? `<span class="pill" title="The auction hides the last VIN characters (serial number). First 11 match.">partial VIN</span>` : ""}
         </div>
         <dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd class="${k === "VIN" ? "mono" : ""}">${esc(v)}</dd>`).join("")}</dl>
         ${url ? `<a class="open" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open listing ↗</a>` : ""}

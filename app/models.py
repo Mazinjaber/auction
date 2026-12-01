@@ -23,6 +23,7 @@ class Lot:
     location: str | None = None
     url: str | None = None
     image_url: str | None = None
+    vin_match: str | None = None  # "exact" or "partial" (auction masked part of the VIN)
     raw: dict[str, Any] = field(default_factory=dict, repr=False)
 
     @property

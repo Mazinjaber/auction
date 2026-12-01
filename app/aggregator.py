@@ -10,7 +10,7 @@ from datetime import datetime
 from app.models import Lot, SearchResult, SourceStatus
 from app.normalize import to_datetime
 from app.providers.base import Provider, ProviderError
-from app.vin import vin_matches
+from app.vin import is_masked, vin_matches
 
 log = logging.getLogger(__name__)
 
@@ -30,6 +30,8 @@ async def _run_one(
         error = f"{type(exc).__name__}: {exc}"[:300]
     else:
         matched = [lot for lot in lots if vin_matches(vin, lot.vin)]
+        for lot in matched:
+            lot.vin_match = "partial" if is_masked(lot.vin or "") else "exact"
         elapsed = round(time.perf_counter() - started, 3)
         return matched, SourceStatus(provider.name, True, len(matched), elapsed)
     elapsed = round(time.perf_counter() - started, 3)

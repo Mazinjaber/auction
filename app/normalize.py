@@ -26,7 +26,7 @@ FIELD_KEYS: dict[str, list[str]] = {
     ],
     "title_type": [
         "titleType", "title_type", "saleTitleType", "titleDescription", "title_description",
-        "titleCode", "documentType", "td", "title",
+        "titleDoc", "title_doc", "titleCode", "documentType", "td", "title",
     ],
     "odometer": ["odometer", "odometerReading", "odometer_reading", "mileage", "miles", "orr"],
     "current_bid": [

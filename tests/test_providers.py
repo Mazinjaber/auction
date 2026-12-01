@@ -50,6 +50,7 @@ async def test_apify_provider_source_field():
     p = ApifyProvider("iaai", ACTOR, {"keywords": ["{vin}"]}, "tok", source_field="site")
     lots = await p.search(DEMO_VIN)
     assert lots[0].source == "iaai"
+    assert lots[0].vin_match is None  # set by the aggregator, not the provider
 
 
 @respx.mock
