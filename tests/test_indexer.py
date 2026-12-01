@@ -143,3 +143,16 @@ def test_empty_index_crawls_soon(tmp_path, make_client, settings):
 
     jobs = _scheduled(tmp_path, make_client, settings, with_listing=False)
     assert jobs["index_publicsurplus"] - datetime.now(UTC) < timedelta(minutes=2)
+
+
+def test_admin_jobs_view(tmp_path, make_client, settings):
+    c = make_client(settings.model_copy(update={"api_key": "admin-key-for-tests"}))
+    assert c.get("/api/admin/jobs", headers={"X-API-Key": "admin-key-for-tests"}).json() == {
+        "scheduler": "off", "jobs": {}}  # fmt: skip
+    url = f"sqlite:///{tmp_path}/jobs.db"
+    upd = {"api_key": "admin-key-for-tests", "database_url": url, "enable_scheduler": True}
+    c2 = make_client(settings.model_copy(update=upd))
+    body = c2.get("/api/admin/jobs", headers={"X-API-Key": "admin-key-for-tests"}).json()
+    assert body["scheduler"] == "running"
+    assert set(body["jobs"]) == {"watchlist", "saved_searches", "sale_reminders"}
+    assert all(body["jobs"].values())

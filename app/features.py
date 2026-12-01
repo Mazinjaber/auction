@@ -361,6 +361,23 @@ def admin_index_status(
     return out
 
 
+@router.get("/admin/jobs")
+def admin_jobs(request: Request, user: User = Depends(current_user)) -> dict[str, Any]:
+    """Background jobs and their next run (None = paused: something is wrong)."""
+    if not user.is_admin:
+        raise HTTPException(status_code=403, detail="Admin only.")
+    scheduler = request.app.state.scheduler
+    if scheduler is None:
+        return {"scheduler": "off", "jobs": {}}
+    return {
+        "scheduler": "running" if scheduler.running else "stopped",
+        "jobs": {
+            j.id: (j.next_run_time.isoformat() if j.next_run_time else None)
+            for j in scheduler.get_jobs()
+        },
+    }
+
+
 class TelegramSetupIn(BaseModel):
     action: Literal["set", "delete"] = "set"
 
