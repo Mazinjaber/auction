@@ -75,6 +75,9 @@ Guidance for Claude Code working in this repo.
 - Admin tasks: `X-API-Key` + `/api/admin/users/plan` and `DELETE /api/admin/users/{email}`.
 - Keep-awake: UptimeRobot pings `/ping` every 5 minutes.
 - Region: `ALLOWED_STATES=TX` (Texas only). Web search on (`WEB_SEARCH_API_KEY`, Firecrawl).
+- Watchlist check every 3 hours (`WATCH_INTERVAL_MINUTES=180` on Render).
+- SMS: code ready (Twilio, Pro/admin only); waiting on the owner's Twilio toll-free number +
+  verification and `TWILIO_*` env vars on Render.
 
 ## Next tasks
 1. Check bid.cars works from Render's servers (datacenter IPs may be blocked more often).
