@@ -326,3 +326,15 @@ def test_govdeals_has_30s_limit():
     by_name = {p.name: p for p in build_providers(s)}
     assert by_name["govdeals"].timeout_s == 30 and by_name["govdeals"].max_seconds == 40
     assert by_name["hibid"].timeout_s == s.apify_timeout_s  # others keep the default
+
+
+def test_scrapling_logging_is_quieted():
+    import logging
+
+    from app.providers.bidcars import _quiet_scrapling
+
+    lg = logging.getLogger("scrapling")
+    lg.addHandler(logging.StreamHandler())
+    lg.setLevel(logging.INFO)
+    _quiet_scrapling()
+    assert lg.level == logging.WARNING and lg.handlers == [] and lg.propagate

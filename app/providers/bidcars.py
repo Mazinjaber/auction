@@ -38,6 +38,15 @@ FetchResult = tuple[int, str, str]
 Fetch = Callable[[str, float], Awaitable[FetchResult]]
 
 
+def _quiet_scrapling() -> None:
+    """Scrapling attaches its own INFO handler on import (one log line per page, printed
+    twice). Keep only warnings and route them through our logging setup."""
+    lg = logging.getLogger("scrapling")
+    lg.setLevel(logging.WARNING)
+    lg.handlers = []
+    lg.propagate = True
+
+
 MAX_PAGE_BYTES = 1_500_000  # keep memory bounded on small servers (512 MB)
 
 
@@ -47,6 +56,8 @@ async def scrapling_fetch(
     """Fetch with Scrapling's HTTP fetcher (browser-like TLS fingerprint, no real browser).
     Pages are cut at `max_bytes`: a VIN and the data we read sit near the top."""
     from scrapling.fetchers import AsyncFetcher  # imported lazily: heavy module
+
+    _quiet_scrapling()
 
     resp = await AsyncFetcher.get(
         url, impersonate="chrome", timeout=timeout_s, follow_redirects=True, retries=1
