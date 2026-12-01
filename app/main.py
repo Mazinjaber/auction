@@ -9,7 +9,7 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlparse
 
 import httpx
@@ -62,6 +62,11 @@ class WatchIn(BaseModel):
 
 class MeUpdate(BaseModel):
     alert_webhook_url: str | None = Field(default=None, max_length=500)
+
+
+class AdminPlanIn(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+    plan: Literal["free", "pro"]
 
 
 class SavedSearchIn(BaseModel):
@@ -440,6 +445,36 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 only_id=search_id,
             )
         return result.get(search_id) or {"matches": [], "new": 0}
+
+    # --- admin (API_KEY header only) ---------------------------------------------
+
+    def require_admin(user: User = Depends(current_user)) -> User:
+        if not user.is_admin:
+            raise HTTPException(status_code=403, detail="Admin only.")
+        return user
+
+    @api.post("/admin/users/plan", dependencies=[Depends(require_admin)])
+    def admin_set_plan(
+        body: AdminPlanIn, session: Session = Depends(get_session)
+    ) -> dict[str, Any]:
+        """Set a customer's plan by hand (e.g. comp a Pro account without Stripe)."""
+        target = session.scalar(select(User).where(User.email == body.email.strip().lower()))
+        if target is None:
+            raise HTTPException(status_code=404, detail="No user with that email.")
+        target.plan = body.plan
+        session.commit()
+        return target.to_dict()
+
+    @api.delete("/admin/users/{email}", status_code=204, dependencies=[Depends(require_admin)])
+    def admin_delete_user(email: str, session: Session = Depends(get_session)) -> None:
+        """Delete a user and (by cascade) their watchlist, history and saved searches."""
+        target = session.scalar(select(User).where(User.email == email.strip().lower()))
+        if target is None:
+            raise HTTPException(status_code=404, detail="No user with that email.")
+        if target.is_admin:
+            raise HTTPException(status_code=400, detail="The admin account can't be deleted.")
+        session.delete(target)
+        session.commit()
 
     app.include_router(auth.router)
     app.include_router(billing.router)

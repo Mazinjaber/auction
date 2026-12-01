@@ -69,6 +69,8 @@ Interactive docs: `/docs`.
 | POST | `/api/billing/checkout` | → `{url}` Stripe Checkout for Pro |
 | POST | `/api/billing/portal` | → `{url}` Stripe billing portal |
 | POST | `/api/billing/webhook` | Stripe webhook (signature checked) |
+| POST | `/api/admin/users/plan` | Admin (`X-API-Key`) only: `{email, plan: free|pro}` sets a plan by hand |
+| DELETE | `/api/admin/users/{email}` | Admin only: deletes a user and all their data |
 
 ### Plans
 

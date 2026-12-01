@@ -118,3 +118,46 @@ def test_short_jwt_secret_rejected():
 
     with pytest.raises(ValueError):
         Settings(_env_file=None, jwt_secret="too-short")
+
+
+def test_admin_routes(make_client, settings):
+    c = make_client(settings.model_copy(update={"api_key": "admin-key-for-tests"}))
+    user = signup(c, "customer@example.com")
+    admin = {"X-API-Key": "admin-key-for-tests"}
+    # customers can't use admin routes
+    assert (
+        c.post(
+            "/api/admin/users/plan",
+            json={"email": "customer@example.com", "plan": "pro"},
+            headers=user,
+        ).status_code
+        == 403
+    )
+    r = c.post(
+        "/api/admin/users/plan",
+        json={"email": "Customer@Example.com", "plan": "pro"},
+        headers=admin,
+    )
+    assert r.status_code == 200 and r.json()["plan"] == "pro"
+    assert c.get("/api/me", headers=user).json()["user"]["plan"] == "pro"
+    assert (
+        c.post(
+            "/api/admin/users/plan",
+            json={"email": "customer@example.com", "plan": "gold"},
+            headers=admin,
+        ).status_code
+        == 422
+    )
+    assert (
+        c.post(
+            "/api/admin/users/plan",
+            json={"email": "nobody@example.com", "plan": "pro"},
+            headers=admin,
+        ).status_code
+        == 404
+    )
+    c.post("/api/watchlist", json={"vin": "1HGCM82633A004352"}, headers=user)
+    assert c.delete("/api/admin/users/customer@example.com", headers=user).status_code == 403
+    assert c.delete("/api/admin/users/customer@example.com", headers=admin).status_code == 204
+    assert c.get("/api/me", headers=user).status_code == 401  # account is gone
+    assert c.delete("/api/admin/users/admin@localhost", headers=admin).status_code == 400
