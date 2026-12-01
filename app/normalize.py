@@ -1,0 +1,179 @@
+"""Turn raw scraper records (any shape) into `Lot` objects."""
+
+from __future__ import annotations
+
+import re
+from datetime import UTC, datetime
+from typing import Any
+
+from app.models import Lot
+from app.vin import clean_vin
+
+# Several candidate key names per field, tried in order. Keys are matched
+# case-insensitively, and dotted paths ("vehicle.vin") reach into nested dicts.
+FIELD_KEYS: dict[str, list[str]] = {
+    "lot_id": [
+        "lotNumber", "lot_number", "lotNo", "lot", "stockNumber", "stock_number",
+        "salvageId", "salvage_id", "itemId", "ln", "id",
+    ],
+    "vin": ["vin", "fullVin", "full_vin", "vinNumber", "vin_number", "fv", "vehicle.vin"],
+    "year": ["year", "modelYear", "model_year", "vehicleYear", "lcy", "vehicle.year"],
+    "make": ["make", "makeName", "mkn", "manufacturer", "vehicle.make"],
+    "model": ["model", "modelName", "modelGroup", "model_group", "lm", "mmod", "vehicle.model"],
+    "damage": [
+        "primaryDamage", "primary_damage", "damage", "damageDescription",
+        "damage_description", "lossType", "dd",
+    ],
+    "title_type": [
+        "titleType", "title_type", "saleTitleType", "titleDescription", "title_description",
+        "titleCode", "documentType", "td", "title",
+    ],
+    "odometer": ["odometer", "odometerReading", "odometer_reading", "mileage", "miles", "orr"],
+    "current_bid": [
+        "currentBid", "current_bid", "highBid", "high_bid", "bid", "currentPrice", "hb", "price",
+    ],
+    "buy_now": ["buyNow", "buy_now", "buyNowPrice", "buy_now_price", "buyItNowPrice", "bnp"],
+    "sale_date": [
+        "saleDate", "sale_date", "auctionDate", "auction_date", "auctionDateTime",
+        "saleDateTime", "liveDate", "ad",
+    ],
+    "location": [
+        "location", "saleLocation", "sale_location", "yardName", "yard_name", "branch",
+        "branchName", "auctionLocation", "yn",
+    ],
+    "url": ["url", "lotUrl", "lot_url", "link", "detailUrl", "detail_url", "listingUrl"],
+    "image_url": [
+        "imageUrl", "image_url", "image", "images", "imageUrls", "image_urls", "photos",
+        "thumbnail", "thumbnailUrl", "tims",
+    ],
+}  # fmt: skip
+
+_NUM_RE = re.compile(r"-?\d+(?:\.\d+)?")
+_DICT_URL_KEYS = ("url", "src", "link", "full", "large", "thumbnail", "value")
+
+
+def _lookup(record: dict[str, Any], key: str) -> Any:
+    """Case-insensitive key lookup; supports dotted paths into nested dicts."""
+    cur: Any = record
+    for part in key.split("."):
+        if not isinstance(cur, dict):
+            return None
+        if part in cur:
+            cur = cur[part]
+            continue
+        lowered = part.lower()
+        match = next((k for k in cur if isinstance(k, str) and k.lower() == lowered), None)
+        if match is None:
+            return None
+        cur = cur[match]
+    return cur
+
+
+def _first(value: Any) -> Any:
+    """First item of a list; a URL-ish value from a dict; the value itself otherwise."""
+    if isinstance(value, (list, tuple)):
+        value = next((v for v in value if v not in (None, "", [], {})), None)
+    if isinstance(value, dict):
+        for k in _DICT_URL_KEYS:
+            if value.get(k):
+                return value[k]
+        return None
+    return value
+
+
+def _pick(record: dict[str, Any], field_name: str) -> Any:
+    for key in FIELD_KEYS[field_name]:
+        value = _first(_lookup(record, key))
+        if value not in (None, ""):
+            return value
+    return None
+
+
+def parse_number(value: Any) -> float | None:
+    """Pull a number out of things like '184,500 mi' or '$1,250.00'."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    m = _NUM_RE.search(str(value).replace(",", ""))
+    return float(m.group()) if m else None
+
+
+def _to_int(value: Any) -> int | None:
+    n = parse_number(value)
+    return int(n) if n is not None else None
+
+
+def _to_str(value: Any) -> str | None:
+    if value is None:
+        return None
+    s = str(value).strip()
+    return s or None
+
+
+def parse_sale_date(value: Any) -> str | None:
+    """Return ISO 8601 if the value is parseable (epoch s/ms or ISO-ish), else the raw string."""
+    if value in (None, ""):
+        return None
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        ts = float(value)
+        if ts > 1e11:  # milliseconds
+            ts /= 1000
+        try:
+            return datetime.fromtimestamp(ts, tz=UTC).isoformat()
+        except (OverflowError, OSError, ValueError):
+            return None
+    s = str(value).strip()
+    if s.isdigit():
+        return parse_sale_date(int(s))
+    parsed = to_datetime(s)
+    return parsed.isoformat() if parsed else s
+
+
+def to_datetime(value: str | None) -> datetime | None:
+    """Best-effort parse of a sale date string; None when unknown."""
+    if not value:
+        return None
+    s = value.strip().replace("Z", "+00:00")
+    try:
+        dt = datetime.fromisoformat(s)
+    except ValueError:
+        dt = None
+        for fmt in ("%m/%d/%Y %I:%M %p", "%m/%d/%Y %H:%M", "%m/%d/%Y", "%Y-%m-%d %H:%M:%S"):
+            try:
+                dt = datetime.strptime(s, fmt)
+                break
+            except ValueError:
+                continue
+    if dt is None:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+
+
+def normalize_record(source: str, record: dict[str, Any]) -> Lot | None:
+    """Map one raw scraper record to a Lot. Returns None when there's no lot id."""
+    if not isinstance(record, dict):
+        return None
+    lot_id = _to_str(_pick(record, "lot_id"))
+    if not lot_id:
+        return None
+    vin = _to_str(_pick(record, "vin"))
+    year = _to_int(_pick(record, "year"))
+    return Lot(
+        source=source,
+        lot_id=lot_id,
+        vin=clean_vin(vin) or None,
+        year=year if year and 1900 < year < 2100 else None,
+        make=_to_str(_pick(record, "make")),
+        model=_to_str(_pick(record, "model")),
+        damage=_to_str(_pick(record, "damage")),
+        title_type=_to_str(_pick(record, "title_type")),
+        odometer=_to_int(_pick(record, "odometer")),
+        current_bid=parse_number(_pick(record, "current_bid")),
+        buy_now=parse_number(_pick(record, "buy_now")),
+        sale_date=parse_sale_date(_pick(record, "sale_date")),
+        location=_to_str(_pick(record, "location")),
+        url=_to_str(_pick(record, "url")),
+        image_url=_to_str(_pick(record, "image_url")),
+        raw=record,
+    )
