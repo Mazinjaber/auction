@@ -301,3 +301,32 @@ def test_cached_search_still_records_history(client):
         s.commit()
     assert client.get("/api/search", params={"vin": DEMO_VIN}).json()["cached"] is True
     assert client.get(f"/api/vin/{DEMO_VIN}/report").json()["appearances"] == 1
+
+
+def test_city_level_transport_inside_texas():
+    from app.costs import city_from_location
+
+    assert city_from_location("TX - HOUSTON EAST") == "Houston, TX"
+    assert city_from_location("TX - NORTH AUSTIN") == "Austin, TX"
+    assert city_from_location("El Paso Transportation Authority, TX") == "El Paso, TX"
+    assert city_from_location("City of Houston - Asset Disposition Warehouse, TX") == "Houston, TX"
+    assert city_from_location("Providence (RI)") is None
+    e = estimate(source="copart", bid=1000, location="El Paso Transportation Authority, TX",
+                 to_state=None, to_city="Houston, TX")  # fmt: skip
+    assert e["from_city"] == "El Paso, TX" and e["to_city"] == "Houston, TX"
+    assert 800 < e["transport_miles"] < 1000 and e["transport"] > 500  # ~750 mi by road
+    same = estimate(source="copart", bid=1000, location="TX - HOUSTON", to_state=None,
+                    to_city="Houston, TX")  # fmt: skip
+    assert same["transport"] == 200  # local tow: minimum charge, never $0
+    state_only = estimate(source="copart", bid=1000, location="Inverness, FL", to_state="FL")
+    assert state_only["transport"] == 200  # unknown city in same state: minimum, not $0
+
+
+def test_estimate_config_lists_region_cities(make_client, settings):
+    c = make_client(settings.model_copy(update={"allowed_states": "TX"}))
+    c.headers.update(signup(c))
+    cfg = c.get("/api/estimate/config").json()
+    assert "Houston, TX" in cfg["cities"] and cfg["states"] == ["TX"]
+    body = {"source": "copart", "bid": 1000, "location": "TX - AMARILLO", "to_city": "Dallas, TX"}
+    r = c.post("/api/estimate", json=body)
+    assert r.json()["to_city"] == "Dallas, TX" and r.json()["transport_miles"] > 300

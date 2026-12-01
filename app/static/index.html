@@ -620,12 +620,12 @@
     const box = card.querySelector(".est-box");
     if (box.innerHTML) { box.innerHTML = ""; return; }
     const lot = JSON.parse(btn.dataset.lot);
-    if (!STATES.length) { try { STATES = (await api("/api/estimate/config")).states; } catch { STATES = []; } }
+    if (!STATES.length) { try { const cfg = await api("/api/estimate/config"); STATES = [...cfg.cities.map((c) => "city:" + c), ...cfg.states]; } catch { STATES = []; } }
     const st = storage.get(STATE_KEY);
     box.innerHTML = `<div class="est">
       <div class="grid2">
         <label>Your bid ($)<input data-f="bid" type="number" min="0" inputmode="decimal" value="${esc(lot.bid)}"></label>
-        <label>Deliver to (state)<select data-f="to_state"><option value="">—</option>${STATES.map((s) => `<option ${s === st ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></label>
+        <label>Deliver to<select data-f="to_state"><option value="">—</option>${STATES.map((s) => `<option value="${esc(s)}" ${s === st ? "selected" : ""}>${esc(s.startsWith("city:") ? s.slice(5) : s + " (state)")}</option>`).join("")}</select></label>
         <label>Auction fee ($)<input data-f="auction_fee" type="number" min="0" inputmode="decimal" placeholder="auto"></label>
         <label>Buyer premium (%)<input data-f="buyer_premium_pct" type="number" min="0" max="100" inputmode="decimal" placeholder="auto"></label>
         <label>Transport ($)<input data-f="transport" type="number" min="0" inputmode="decimal" placeholder="auto"></label>
@@ -648,7 +648,9 @@
     const f = (k) => box.querySelector(`[data-f="${k}"]`);
     const num = (k) => { const v = f(k).value; return v === "" ? null : Number(v); };
     const body = { source: box.dataset.source, location: box.dataset.location || null,
-      bid: num("bid") || 0, to_state: f("to_state").value || null,
+      bid: num("bid") || 0,
+      to_state: f("to_state").value.startsWith("city:") ? null : (f("to_state").value || null),
+      to_city: f("to_state").value.startsWith("city:") ? f("to_state").value.slice(5) : null,
       other_fees: num("other_fees") || 0, tax_pct: num("tax_pct") || 0, shipping: num("shipping") || 0 };
     for (const k of ["auction_fee", "buyer_premium_pct", "transport"]) if (f(k).dataset.touched && f(k).value !== "") body[k] = num(k);
     try {
@@ -658,12 +660,12 @@
         <span>Bid</span><span>${esc(money(e.bid))}</span>
         <span>Auction fee</span><span>${esc(money(e.auction_fee))}</span>
         <span>Buyer premium (${esc(e.buyer_premium_pct)}%)</span><span>${esc(money(e.buyer_premium))}</span>
-        <span>Transport${e.transport_miles ? ` (${esc(e.from_state)}→${esc(e.to_state)}, ~${esc(e.transport_miles)} mi)` : ""}</span><span>${esc(money(e.transport))}</span>
+        <span>Transport${e.transport_miles ? ` (${esc((e.from_city || e.from_state || "").replace(", TX", ""))}→${esc((e.to_city || e.to_state || "").replace(", TX", ""))}, ~${esc(e.transport_miles)} mi)` : ""}</span><span>${esc(money(e.transport))}</span>
         <span>Other fees</span><span>${esc(money(e.other_fees))}</span>
         <span>Tax</span><span>${esc(money(e.tax))}</span>
         <span>Export shipping</span><span>${esc(money(e.shipping))}</span></div>
         <div class="total">Total ≈ ${esc(money(e.total))}</div>
-        <div class="hint">${esc(e.note)} ${!e.to_state ? "Pick your state to estimate transport." : ""}</div>`;
+        <div class="hint">${esc(e.note)} ${!e.to_state && !e.to_city ? "Pick where it's going to estimate transport." : ""}</div>`;
     } catch (err) { box.querySelector(".est-out").innerHTML = `<div class="msg err">${esc(err.message)}</div>`; }
   }
 

@@ -78,7 +78,7 @@ async def check_watchlist(
                         if extras else None)  # fmt: skip
                 if exact and user:
                     await notify_user(settings, user, vin, exact, client, note=note)
-                results[vin] = max(results[vin], len(new_lots))
+                results[vin] = max(results[vin], len(exact))  # real listings only
             except Exception:
                 log.exception("watch update failed for %s / user %s", vin, uid)
     log.info("watchlist check done: %s", results)

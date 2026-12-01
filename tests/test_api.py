@@ -136,5 +136,5 @@ def test_watch_alerts_only_on_exact_matches(client, http_mock, monkeypatch):
     monkeypatch.setattr(MockProvider, "search", masked_only)
     client.patch("/api/me", json={"alert_webhook_url": WEBHOOK})
     client.post("/api/watchlist", json={"vin": DEMO_VIN})
-    assert client.post("/api/watchlist/check").json() == {"new_lots_per_vin": {DEMO_VIN: 1}}
-    assert http_mock["webhook"].call_count == 0  # possible match only: no alert
+    assert client.post("/api/watchlist/check").json() == {"new_lots_per_vin": {DEMO_VIN: 0}}
+    assert http_mock["webhook"].call_count == 0  # possible match only: no alert, not counted

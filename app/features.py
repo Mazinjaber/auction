@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.auth import current_user, get_app_settings, get_session
 from app.bulk import parse_vins, rows_to_csv, run_bulk_job
 from app.config import Settings
-from app.costs import STATE_CENTERS, estimate
+from app.costs import CITY_COORDS, STATE_CENTERS, estimate
 from app.db import BulkJob, IndexedListing, User
 from app.history import build_report
 from app.models import Lot
@@ -58,6 +58,7 @@ class EstimateIn(BaseModel):
     bid: float = Field(ge=0, le=10_000_000)
     location: str | None = Field(default=None, max_length=200)
     to_state: str | None = Field(default=None, max_length=2)
+    to_city: str | None = Field(default=None, max_length=60)
     buyer_premium_pct: float | None = Field(default=None, ge=0, le=100)
     auction_fee: float | None = Field(default=None, ge=0, le=1_000_000)
     transport: float | None = Field(default=None, ge=0, le=1_000_000)
@@ -67,8 +68,13 @@ class EstimateIn(BaseModel):
 
 
 @router.get("/estimate/config")
-def estimate_config(user: User = Depends(current_user)) -> dict[str, Any]:
-    return {"states": sorted(STATE_CENTERS)}
+def estimate_config(
+    user: User = Depends(current_user), cfg: Settings = Depends(get_app_settings)
+) -> dict[str, Any]:
+    region = cfg.allowed_state_set
+    cities = sorted(c for c in CITY_COORDS if not region or c.rsplit(", ", 1)[1] in region)
+    states = sorted(s for s in STATE_CENTERS if not region or s in region)
+    return {"cities": cities, "states": states}
 
 
 @router.post("/estimate")
@@ -85,6 +91,7 @@ def cost_estimate(
         bid=body.bid,
         location=body.location,
         to_state=to_state,
+        to_city=body.to_city,
         buyer_premium_pct=body.buyer_premium_pct,
         auction_fee_override=body.auction_fee,
         transport_override=body.transport,

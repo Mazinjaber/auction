@@ -57,6 +57,61 @@ STATE_NAMES = {
     "TN": "Tennessee", "TX": "Texas", "UT": "Utah", "VT": "Vermont", "VA": "Virginia",
     "WA": "Washington", "WV": "West Virginia", "WI": "Wisconsin", "WY": "Wyoming",
 }  # fmt: skip
+# Approximate city centers (lat, lon): Texas auction yards, government sellers and metros.
+CITY_COORDS: dict[str, tuple[float, float]] = {
+    "Houston, TX": (29.76, -95.37),
+    "Dallas, TX": (32.78, -96.80),
+    "Fort Worth, TX": (32.76, -97.33),
+    "San Antonio, TX": (29.42, -98.49),
+    "Austin, TX": (30.27, -97.74),
+    "El Paso, TX": (31.76, -106.49),
+    "Amarillo, TX": (35.22, -101.83),
+    "Lubbock, TX": (33.58, -101.86),
+    "Abilene, TX": (32.45, -99.73),
+    "Midland, TX": (32.00, -102.08),
+    "Odessa, TX": (31.85, -102.37),
+    "Andrews, TX": (32.32, -102.55),
+    "Corpus Christi, TX": (27.80, -97.40),
+    "McAllen, TX": (26.20, -98.23),
+    "Brownsville, TX": (25.90, -97.50),
+    "Laredo, TX": (27.51, -99.51),
+    "Waco, TX": (31.55, -97.15),
+    "Tyler, TX": (32.35, -95.30),
+    "Longview, TX": (32.50, -94.74),
+    "Lufkin, TX": (31.34, -94.73),
+    "Beaumont, TX": (30.08, -94.13),
+    "Wichita Falls, TX": (33.91, -98.49),
+    "San Angelo, TX": (31.46, -100.44),
+    "Killeen, TX": (31.12, -97.73),
+    "Temple, TX": (31.10, -97.34),
+    "Bryan, TX": (30.67, -96.37),
+    "College Station, TX": (30.63, -96.33),
+    "Victoria, TX": (28.81, -97.00),
+    "Grand Prairie, TX": (32.75, -97.00),
+    "Arlington, TX": (32.74, -97.11),
+    "Denton, TX": (33.21, -97.13),
+    "McKinney, TX": (33.20, -96.64),
+    "Conroe, TX": (30.31, -95.46),
+    "Pasadena, TX": (29.69, -95.21),
+    "Baytown, TX": (29.74, -94.98),
+    "Galveston, TX": (29.30, -94.80),
+    "Texarkana, TX": (33.43, -94.05),
+    "Sherman, TX": (33.64, -96.61),
+    "New Braunfels, TX": (29.70, -98.12),
+    "Round Rock, TX": (30.51, -97.68),
+    "Weatherford, TX": (32.76, -97.80),
+    "Sarita, TX": (27.22, -97.79),
+    "Kingsville, TX": (27.52, -97.86),
+    "Harlingen, TX": (26.19, -97.70),
+    "Del Rio, TX": (29.36, -100.90),
+    "Big Spring, TX": (32.25, -101.48),
+    "Nacogdoches, TX": (31.60, -94.66),
+    "Huntsville, TX": (30.72, -95.55),
+    "Palestine, TX": (31.76, -95.63),
+}
+# Longest names first so "College Station" wins over shorter overlaps.
+_CITY_NAMES = sorted(((name.split(",")[0].upper(), name) for name in CITY_COORDS),
+                     key=lambda x: -len(x[0]))  # fmt: skip
 _STATE_PATTERNS = (
     re.compile(r"^([A-Z]{2})\s*-\s"),  # "TX - HOUSTON" (Copart)
     re.compile(r"\(([A-Z]{2})\)"),  # "Providence (RI)" (bid.cars / IAAI)
@@ -88,13 +143,35 @@ def mentions_state(text: str | None, states: frozenset[str]) -> bool:
     return False
 
 
-def road_miles(from_state: str, to_state: str) -> float:
-    """Great-circle distance between state centers x 1.2 (roads aren't straight)."""
-    (lat1, lon1), (lat2, lon2) = STATE_CENTERS[from_state], STATE_CENTERS[to_state]
+def city_from_location(location: str | None) -> str | None:
+    """Find a known city in a location string ("TX - HOUSTON EAST" -> "Houston, TX")."""
+    if not location:
+        return None
+    upper = location.upper()
+    state = state_from_location(location)
+    for short, full in _CITY_NAMES:
+        if re.search(rf"\b{re.escape(short)}\b", upper) and (not state or full.endswith(state)):
+            return full
+    return None
+
+
+def _miles_between(a: tuple[float, float], b: tuple[float, float]) -> float:
+    (lat1, lon1), (lat2, lon2) = a, b
     p1, p2 = math.radians(lat1), math.radians(lat2)
     dp, dl = p2 - p1, math.radians(lon2 - lon1)
     a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
     return round(2 * 3958.8 * math.asin(math.sqrt(a)) * 1.2)
+
+
+def road_miles(from_state: str, to_state: str) -> float:
+    """Great-circle distance between state centers x 1.2 (roads aren't straight)."""
+    return _miles_between(STATE_CENTERS[from_state], STATE_CENTERS[to_state])
+
+
+def place_point(city: str | None, state: str | None) -> tuple[float, float] | None:
+    if city and city in CITY_COORDS:
+        return CITY_COORDS[city]
+    return STATE_CENTERS.get(state or "")
 
 
 def auction_fee(source: str, bid: float) -> float:
@@ -120,6 +197,7 @@ def estimate(
     bid: float,
     location: str | None,
     to_state: str | None,
+    to_city: str | None = None,
     buyer_premium_pct: float | None = None,
     auction_fee_override: float | None = None,
     transport_override: float | None = None,
@@ -138,12 +216,17 @@ def estimate(
         pct = DEFAULT_PREMIUM_PCT.get(base, 0.0)
     premium = round(bid * pct / 100, 2)
     from_state = state_from_location(location)
+    from_city = city_from_location(location)
+    if to_city and to_city in CITY_COORDS:
+        to_state = to_city.rsplit(", ", 1)[1]
     miles = None
+    src, dst = place_point(from_city, from_state), place_point(to_city, to_state)
     if transport_override is not None:
         transport = transport_override
-    elif from_state and to_state in STATE_CENTERS:
-        miles = road_miles(from_state, to_state)
-        transport = transport_cost(miles, rate, rate_long, minimum)
+    elif src and dst:
+        miles = _miles_between(src, dst)
+        # Same city/state center: still a local tow, so charge the minimum.
+        transport = transport_cost(miles, rate, rate_long, minimum) if miles else minimum
     else:
         transport = 0.0
     tax = round((bid + fee + premium) * tax_pct / 100, 2)
@@ -156,7 +239,9 @@ def estimate(
         "transport": transport,
         "transport_miles": miles,
         "from_state": from_state,
+        "from_city": from_city,
         "to_state": to_state,
+        "to_city": to_city if to_city in CITY_COORDS else None,
         "other_fees": other_fees,
         "tax_pct": tax_pct,
         "tax": tax,

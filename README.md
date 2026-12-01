@@ -106,8 +106,8 @@ Only real scraper runs count toward the daily limit. Repeat searches served from
   sale date, top bid seen, location, damage, title, odometer), shared across users because it's
   public auction data. Free plan sees the 3 latest entries; Pro sees all.
 - **Landed-cost calculator:** "Estimate total cost" on every listing. Bid + auction fee
-  (simplified Copart/IAAI tiers) + buyer's premium (HiBid/GovDeals) + transport between US
-  states (`TRANSPORT_*` rates) + other fees + tax + export shipping. Every number is editable.
+  (simplified Copart/IAAI tiers) + buyer's premium (HiBid/GovDeals) + transport city-to-city
+  (Texas yards/metros) or between US states (`TRANSPORT_*` rates; same city = minimum tow) + other fees + tax + export shipping. Every number is editable.
 - **Bulk VIN search (Pro):** paste up to `BULK_MAX_VINS_PRO` VINs; runs in the background
   (`BULK_CONCURRENCY` at a time), uses the cache, results table + CSV download.
 - **Alerts:** Discord/Slack webhook, email, **phone push via ntfy** (free app, no account),
