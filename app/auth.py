@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.db import User, utcnow
+from app.ratelimit import client_ip, enforce
 
 log = logging.getLogger(__name__)
 ADMIN_EMAIL = "admin@localhost"
@@ -140,7 +141,12 @@ def _token_response(settings: Settings, user: User) -> dict[str, Any]:
     }
 
 
-@router.post("/signup", status_code=201)
+def auth_rate_limit(request: Request) -> None:
+    """Slow down password guessing and sign-up spam (per client IP)."""
+    enforce(request.app.state.auth_limiter, client_ip(request), "login attempts")
+
+
+@router.post("/signup", status_code=201, dependencies=[Depends(auth_rate_limit)])
 def signup(
     body: Credentials,
     session: Session = Depends(get_session),
@@ -161,7 +167,7 @@ def signup(
     return _token_response(settings, user)
 
 
-@router.post("/login")
+@router.post("/login", dependencies=[Depends(auth_rate_limit)])
 def login(
     body: LoginIn,
     session: Session = Depends(get_session),

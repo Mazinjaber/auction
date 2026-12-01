@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import logging
+import time
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -13,9 +15,9 @@ from urllib.parse import urlparse
 import httpx
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -35,14 +37,18 @@ from app.db import (
     run_migrations,
 )
 from app.decoder import decode_vin
+from app.joblock import single_instance
+from app.logging_setup import configure_logging
 from app.models import Lot
 from app.plans import ensure_can_add, ensure_search_quota, limits_for, log_search, usage
+from app.ratelimit import RateLimiter, client_ip, enforce
 from app.registry import build_providers
 from app.saved_searches import run_saved_searches
 from app.vin import clean_vin, validate_vin
 from app.watcher import check_watchlist, job_kwargs
 
 log = logging.getLogger("app")
+access_log = logging.getLogger("app.access")
 STATIC_DIR = Path(__file__).parent / "static"
 
 
@@ -103,10 +109,17 @@ def validate_webhook_url(url: str) -> str:
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
-    logging.basicConfig(
-        level=settings.log_level.upper(),
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    )
+    configure_logging(settings.log_level, settings.log_format)
+    if settings.sentry_dsn:
+        import sentry_sdk
+
+        sentry_sdk.init(
+            dsn=settings.sentry_dsn,
+            environment=settings.environment,
+            traces_sample_rate=settings.sentry_traces_sample_rate,
+            send_default_pii=False,
+        )
+        log.info("Sentry enabled")
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -125,14 +138,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if settings.enable_scheduler:
             scheduler = AsyncIOScheduler(timezone="UTC")
             scheduler.add_job(
-                _run_watch_job,
+                _scheduled_watch_job,
                 "interval",
                 minutes=settings.watch_interval_minutes,
                 args=[app],
                 **job_kwargs("watchlist"),
             )
             scheduler.add_job(
-                _run_saved_job,
+                _scheduled_saved_job,
                 "interval",
                 minutes=settings.saved_search_interval_minutes,
                 args=[app],
@@ -151,12 +164,51 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await app.state.http.aclose()
             engine.dispose()
 
-    app = FastAPI(title=settings.app_name, version="0.4.0", lifespan=lifespan)
+    app = FastAPI(title=settings.app_name, version="0.5.0", lifespan=lifespan)
     app.state.settings = settings
+    app.state.search_user_limiter = RateLimiter(settings.rate_limit_search_per_minute_user)
+    app.state.search_ip_limiter = RateLimiter(settings.rate_limit_search_per_minute_ip)
+    app.state.auth_limiter = RateLimiter(settings.rate_limit_auth_per_minute_ip)
+
+    @app.middleware("http")
+    async def request_log(request: Request, call_next):
+        request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:16]
+        started = time.perf_counter()
+        status = 500
+        try:
+            response = await call_next(request)
+            status = response.status_code
+            response.headers["X-Request-ID"] = request_id
+            return response
+        finally:
+            if request.url.path != "/health":
+                access_log.info(
+                    "%s %s %s",
+                    request.method,
+                    request.url.path,
+                    status,
+                    extra={
+                        "request_id": request_id,
+                        "status": status,
+                        "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+                        "client_ip": client_ip(request),
+                    },
+                )
 
     @app.get("/health")
-    async def health(request: Request) -> dict[str, Any]:
-        return {"ok": True, "sources": [p.name for p in request.app.state.providers]}
+    async def health(request: Request) -> JSONResponse:
+        db_ok = True
+        try:
+            await asyncio.to_thread(_ping_db, request.app.state.engine)
+        except Exception as exc:  # noqa: BLE001
+            log.error("health: database check failed: %s", type(exc).__name__)
+            db_ok = False
+        body = {
+            "ok": db_ok,
+            "db": "ok" if db_ok else "error",
+            "sources": [p.name for p in request.app.state.providers],
+        }
+        return JSONResponse(body, status_code=200 if db_ok else 503)
 
     @app.get("/", include_in_schema=False)
     async def index() -> FileResponse:
@@ -191,12 +243,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # --- search ----------------------------------------------------------------
 
+    def search_rate_limit(request: Request, user: User = Depends(current_user)) -> User:
+        enforce(request.app.state.search_ip_limiter, client_ip(request), "searches from your IP")
+        if not user.is_admin:
+            enforce(request.app.state.search_user_limiter, f"user:{user.id}", "searches")
+        return user
+
     @api.get("/search")
     async def search(
         request: Request,
         vin: str = Query(..., max_length=40),
         fresh: bool = False,
-        user: User = Depends(current_user),
+        user: User = Depends(search_rate_limit),
         session: Session = Depends(get_session),
         cfg: Settings = Depends(get_app_settings),
     ) -> dict[str, Any]:
@@ -381,6 +439,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(billing.router)
     app.include_router(api)
     return app
+
+
+def _ping_db(engine: Any) -> None:
+    with engine.connect() as conn:
+        conn.execute(text("SELECT 1"))
+
+
+async def _scheduled_watch_job(app: FastAPI) -> None:
+    with single_instance(app.state.engine, "watchlist") as got:
+        if got:
+            await _run_watch_job(app)
+        else:
+            log.info("watchlist job running on another instance; skipping")
+
+
+async def _scheduled_saved_job(app: FastAPI) -> None:
+    with single_instance(app.state.engine, "saved_searches") as got:
+        if got:
+            await _run_saved_job(app)
+        else:
+            log.info("saved-search job running on another instance; skipping")
 
 
 async def _run_watch_job(app: FastAPI, user_id: int | None = None) -> dict[str, int]:

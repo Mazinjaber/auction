@@ -34,7 +34,11 @@ class Settings(BaseSettings):
 
     # --- App ---
     app_name: str = "Auction VIN Finder"
+    environment: str = "development"
     log_level: str = "INFO"
+    log_format: str = "text"  # text | json
+    sentry_dsn: str = ""
+    sentry_traces_sample_rate: float = 0.0
     database_url: str = "sqlite:///./data/app.db"
     auto_migrate: bool = True  # run `alembic upgrade head` on startup
     enable_scheduler: bool = True
@@ -59,6 +63,11 @@ class Settings(BaseSettings):
     stripe_webhook_secret: str = ""
     stripe_price_id_pro: str = ""
     stripe_allow_live: bool = False  # safety: refuse sk_live_ keys unless true
+
+    # --- Rate limits (per minute; 0 = off) ---
+    rate_limit_search_per_minute_user: int = 10
+    rate_limit_search_per_minute_ip: int = 30
+    rate_limit_auth_per_minute_ip: int = 10
 
     # --- Search ---
     search_timeout_s: float = 150.0  # whole-search cap per source

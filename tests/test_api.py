@@ -3,7 +3,9 @@ from tests.conftest import DEMO_VIN, WEBHOOK, signup
 
 
 def test_health(client):
-    assert client.get("/health").json() == {"ok": True, "sources": ["mock"]}
+    r = client.get("/health")
+    assert r.json() == {"ok": True, "db": "ok", "sources": ["mock"]}
+    assert r.headers.get("X-Request-ID")
 
 
 def test_index_served(client):

@@ -1,0 +1,62 @@
+# DigitalOcean App Platform spec (optional - you can also click through the console).
+# 1. Replace OWNER/REPO below with your GitHub repo.
+# 2. doctl apps create --spec .do/app.yaml      (or: Apps -> Create -> "Import app spec")
+# 3. Set the SECRET values in the console (Settings -> api -> Environment Variables).
+# Check the instance size and region in the console; DigitalOcean renames them from time to time.
+name: auction-vin-finder
+region: nyc
+services:
+  - name: api
+    github:
+      repo: OWNER/REPO
+      branch: main
+      deploy_on_push: true
+    dockerfile_path: Dockerfile
+    http_port: 8000
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-1gb
+    health_check:
+      http_path: /health
+      initial_delay_seconds: 20
+    envs:
+      - key: DATABASE_URL
+        scope: RUN_TIME
+        value: ${db.DATABASE_URL}
+      - key: PUBLIC_BASE_URL
+        scope: RUN_TIME
+        value: ${APP_URL}
+      - key: ENVIRONMENT
+        scope: RUN_TIME
+        value: production
+      - key: LOG_FORMAT
+        scope: RUN_TIME
+        value: json
+      - key: ENABLE_MOCK_PROVIDER
+        scope: RUN_TIME
+        value: "false"
+      - key: JWT_SECRET
+        scope: RUN_TIME
+        type: SECRET
+      - key: API_KEY
+        scope: RUN_TIME
+        type: SECRET
+      - key: APIFY_TOKEN
+        scope: RUN_TIME
+        type: SECRET
+      - key: STRIPE_SECRET_KEY
+        scope: RUN_TIME
+        type: SECRET
+      - key: STRIPE_WEBHOOK_SECRET
+        scope: RUN_TIME
+        type: SECRET
+      - key: STRIPE_PRICE_ID_PRO
+        scope: RUN_TIME
+      - key: SENTRY_DSN
+        scope: RUN_TIME
+        type: SECRET
+databases:
+  - name: db
+    engine: PG
+    version: "16"
+    production: true
+    cluster_name: avf-db
