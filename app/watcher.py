@@ -11,9 +11,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.aggregator import search_all
-from app.alerts import send_alert
 from app.config import Settings
 from app.db import User, WatchedVin, record_sightings, utcnow
+from app.history import record_history
+from app.notify import notify_user
 from app.providers.base import Provider
 
 log = logging.getLogger(__name__)
@@ -47,6 +48,8 @@ async def check_watchlist(
         except Exception:  # one bad VIN must not stop the rest
             log.exception("watch search failed for %s", vin)
             continue
+        with session_factory() as session:
+            record_history(session, vin, res.lots)
         for uid in user_ids:
             try:
                 with session_factory() as session:
@@ -69,16 +72,7 @@ async def check_watchlist(
                     else None
                 )
                 if exact and user:
-                    await send_alert(
-                        settings,
-                        vin,
-                        exact,
-                        client,
-                        email_to=user.email,
-                        webhook_url=user.alert_webhook_url,
-                        use_global_channels=user.is_admin,
-                        note=note,
-                    )
+                    await notify_user(settings, user, vin, exact, client, note=note)
                 results[vin] = max(results[vin], len(new_lots))
             except Exception:
                 log.exception("watch update failed for %s / user %s", vin, uid)

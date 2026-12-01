@@ -72,6 +72,22 @@
     border-top-color: #fff; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
   @keyframes spin { to { transform: rotate(360deg); } }
   .stack { display: grid; gap: 8px; }
+  .tblwrap { overflow-x: auto; margin-top: 8px; }
+  table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 520px; }
+  table.tbl th, table.tbl td { text-align: left; padding: 7px 8px; border-top: 1px solid var(--border); vertical-align: top; }
+  table.tbl th { color: var(--muted); font-weight: 600; border-top: 0; }
+  table.tbl a { color: var(--accent); }
+  .est { margin-top: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-2); }
+  .est .grid2 label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+  .est select, .est input, textarea { width: 100%; min-width: 0; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 9px; font-size: 15px; }
+  textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; min-height: 110px; resize: vertical; }
+  .total { font-size: 20px; font-weight: 700; margin-top: 8px; }
+  .kv { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; font-size: 13px; margin-top: 6px; }
+  .kv span:nth-child(odd) { color: var(--muted); }
+  .stat { display: inline-block; margin-right: 14px; }
+  .stat b { font-size: 17px; display: block; }
+  .chan { padding: 10px 0; border-top: 1px solid var(--border); }
+  .chan:first-child { border-top: 0; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .grid2 input { min-width: 0; width: 100%; background: var(--panel-2); color: var(--text);
     border: 1px solid var(--border); border-radius: 10px; padding: 12px; font-size: 16px; }
@@ -152,6 +168,21 @@
       <div id="ssResults"></div>
     </details>
 
+    <h2>Bulk VIN search <span class="pill" style="vertical-align:1px">Pro</span></h2>
+    <details class="panel" id="bulkDetails">
+      <summary><span>Search many VINs at once</span></summary>
+      <div style="margin-top:10px" class="stack">
+        <textarea id="bulkVins" placeholder="Paste VINs: one per line, or separated by commas/spaces" spellcheck="false"></textarea>
+        <div class="row">
+          <button id="bulkBtn" class="primary small" type="button">Start bulk search</button>
+          <button id="bulkCsv" class="small" type="button" hidden>Download CSV</button>
+        </div>
+        <div class="hint">Runs in the background: you can keep using the app. Each VIN counts as one search.</div>
+      </div>
+      <div id="bulkMsg"></div>
+      <div id="bulkOut"></div>
+    </details>
+
     <h2>Account</h2>
     <details class="panel" id="acctDetails">
       <summary><span id="acctEmail">Account</span></summary>
@@ -160,12 +191,47 @@
         <button id="upgradeBtn" class="primary small" type="button" hidden>Upgrade to Pro</button>
         <button id="portalBtn" class="small" type="button" hidden>Manage billing</button>
       </div>
-      <div style="margin-top:14px;font-weight:600">Alert webhook</div>
-      <div class="row" style="margin-top:6px">
-        <input id="webhookUrl" type="text" placeholder="https://discord.com/api/webhooks/… or Slack URL" autocomplete="off">
-        <button id="saveWebhook" class="small" type="button">Save</button>
+      <div style="margin-top:16px;font-weight:700">Alerts</div>
+      <div class="hint">Where new-listing alerts and "sale soon" reminders go. Turn on as many as you like.</div>
+      <div id="channels" style="margin-top:6px">
+        <div class="chan">
+          <div style="font-weight:600">📱 Phone push (free, via the ntfy app)</div>
+          <div id="pushState" class="hint"></div>
+          <div class="row" style="margin-top:6px">
+            <button id="pushOn" class="small" type="button">Turn on</button>
+            <button id="pushOff" class="small" type="button" hidden>Turn off</button>
+          </div>
+        </div>
+        <div class="chan" id="tgChan" hidden>
+          <div style="font-weight:600">✈️ Telegram</div>
+          <div id="tgState" class="hint"></div>
+          <div class="row" style="margin-top:6px">
+            <button id="tgOn" class="small" type="button">Connect Telegram</button>
+            <button id="tgOff" class="small" type="button" hidden>Disconnect</button>
+          </div>
+        </div>
+        <div class="chan" id="smsChan" hidden>
+          <div style="font-weight:600">💬 SMS <span class="pill">Pro</span></div>
+          <div class="row" style="margin-top:6px">
+            <input id="phone" type="text" inputmode="tel" placeholder="+15551234567" autocomplete="tel">
+            <button id="savePhone" class="small" type="button">Save</button>
+          </div>
+        </div>
+        <div class="chan">
+          <div style="font-weight:600">🔗 Discord / Slack webhook</div>
+          <div class="row" style="margin-top:6px">
+            <input id="webhookUrl" type="text" placeholder="https://discord.com/api/webhooks/… or Slack URL" autocomplete="off">
+            <button id="saveWebhook" class="small" type="button">Save</button>
+          </div>
+        </div>
+        <div class="chan">
+          <label style="display:flex;gap:8px;align-items:center"><input id="remindToggle" type="checkbox"> <span>Remind me when a watched car sells within <b id="remindHours">24</b> hours</span></label>
+        </div>
+        <div class="chan">
+          <button id="testAlert" class="small" type="button">Send a test alert</button>
+          <span class="hint" id="emailNote"></span>
+        </div>
       </div>
-      <div class="hint">New-listing alerts go here (Discord or Slack). Email alerts go to your account email when the server has email set up.</div>
       <div id="acctMsg"></div>
     </details>
   </div>
@@ -305,7 +371,11 @@
           ${lot.vin_match === "partial" ? `<span class="pill" title="The auction hides the last VIN characters (serial number). First 11 match.">partial VIN</span>` : ""}
         </div>
         <dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd class="${k === "VIN" ? "mono" : ""}">${esc(v)}</dd>`).join("")}</dl>
-        ${url ? `<a class="open" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open listing ↗</a>` : ""}
+        <div class="row" style="align-items:center;gap:12px;margin-top:4px">
+          ${url ? `<a class="open" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open listing ↗</a>` : ""}
+          <button class="small est-btn" type="button" data-lot="${esc(JSON.stringify({ source: lot.source, bid: lot.current_bid || 0, location: lot.location || "" }))}">Estimate total cost</button>
+        </div>
+        <div class="est-box"></div>
       </div>
     </article>`;
   }
@@ -337,6 +407,7 @@
           ${data.cached ? `<span class="pill" title="Cached at ${esc(fmtDate(data.cached_at))}">cached</span>` : ""}</div>
         ${failed.length ? `<div class="hint">Some sources failed — tap the red pill for details. Results from the others are shown.</div>` : ""}
       </div>
+      <div id="reportBox"></div>
       <h2>Listings (${esc(exact.length)})</h2>
       <div class="cards">${exact.map((l) => lotCard(l, newKeys.has(l.key))).join("") || `<div class="empty panel">No listing with this exact VIN right now.</div>`}</div>
       ${possible.length ? `<h2>Possible matches (${possible.length})</h2>
@@ -357,6 +428,7 @@
     try {
       const data = await api(`/api/search?vin=${encodeURIComponent(vin)}${fresh ? "&fresh=true" : ""}`);
       renderResults(data);
+      loadReport(vin);
       try { history.replaceState(null, "", `?vin=${encodeURIComponent(vin)}`); } catch { /* ignore */ }
       loadMe();
     } catch (e) {
@@ -496,10 +568,197 @@
     if (!(await startApp())) showMsg($("authMsg"), "API key saved, but it was not accepted.", "warn");
   });
 
+  // ---- VIN history & price report ---------------------------------------
+  async function loadReport(vin) {
+    const box = $("reportBox");
+    if (!box) return;
+    try {
+      const r = await api(`/api/vin/${encodeURIComponent(vin)}/report`);
+      if (!r.appearances) { box.innerHTML = ""; return; }
+      const p = r.price || {};
+      const rows = r.entries.map((e) => `<tr>
+          <td>${esc(e.sale_date ? fmtDate(e.sale_date).split(",")[0] : "—")}</td>
+          <td>${esc(e.source.toUpperCase())}<br><span class="muted">${esc(e.status)}</span></td>
+          <td>${safeUrl(e.url) ? `<a href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener noreferrer">${esc(e.lot_id)}</a>` : esc(e.lot_id)}</td>
+          <td>${esc(money(e.max_bid))}</td>
+          <td>${esc(e.location || "—")}</td>
+          <td>${esc([e.damage, e.title_type].filter(Boolean).join(" · ") || "—")}</td></tr>`).join("");
+      box.innerHTML = `<h2>History & prices</h2><div class="panel">
+        <div><span class="stat"><b>${esc(r.appearances)}</b><span class="muted">times listed</span></span>
+          <span class="stat"><b>${esc(r.auctions.join(", ").toUpperCase())}</b><span class="muted">auctions</span></span>
+          <span class="stat"><b>${p.lowest_bid ? esc(money(p.lowest_bid)) + (p.highest_bid !== p.lowest_bid ? "–" + esc(money(p.highest_bid)) : "") : "—"}</b><span class="muted">highest bids seen</span></span></div>
+        ${r.odometer_readings.length > 1 ? `<div class="hint">Odometer readings: ${r.odometer_readings.map((o) => esc(miles(o))).join(" → ")}</div>` : ""}
+        <div class="tblwrap"><table class="tbl"><thead><tr><th>Sale</th><th>Auction</th><th>Lot</th><th>Top bid seen</th><th>Location</th><th>Damage · title</th></tr></thead><tbody>${rows}</tbody></table></div>
+        ${r.limited ? `<div class="msg warn">${esc(r.hidden_entries)} older listing(s) hidden. Upgrade to Pro to see the full history.</div>` : ""}
+        <div class="hint">"Top bid seen" is the highest bid this app saw while the lot was listed, not always the final sale price.</div>
+      </div>`;
+    } catch { box.innerHTML = ""; }
+  }
+
+  // ---- landed-cost calculator --------------------------------------------
+  let STATES = [];
+  const STATE_KEY = "avf_state";
+  async function openEstimate(btn) {
+    const card = btn.closest("article");
+    const box = card.querySelector(".est-box");
+    if (box.innerHTML) { box.innerHTML = ""; return; }
+    const lot = JSON.parse(btn.dataset.lot);
+    if (!STATES.length) { try { STATES = (await api("/api/estimate/config")).states; } catch { STATES = []; } }
+    const st = storage.get(STATE_KEY);
+    box.innerHTML = `<div class="est">
+      <div class="grid2">
+        <label>Your bid ($)<input data-f="bid" type="number" min="0" inputmode="decimal" value="${esc(lot.bid)}"></label>
+        <label>Deliver to (state)<select data-f="to_state"><option value="">—</option>${STATES.map((s) => `<option ${s === st ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></label>
+        <label>Auction fee ($)<input data-f="auction_fee" type="number" min="0" inputmode="decimal" placeholder="auto"></label>
+        <label>Buyer premium (%)<input data-f="buyer_premium_pct" type="number" min="0" max="100" inputmode="decimal" placeholder="auto"></label>
+        <label>Transport ($)<input data-f="transport" type="number" min="0" inputmode="decimal" placeholder="auto"></label>
+        <label>Other fees ($)<input data-f="other_fees" type="number" min="0" inputmode="decimal" value="0"></label>
+        <label>Sales tax (%)<input data-f="tax_pct" type="number" min="0" max="100" inputmode="decimal" value="0"></label>
+        <label>Export shipping ($)<input data-f="shipping" type="number" min="0" inputmode="decimal" value="0"></label>
+      </div>
+      <div class="est-out"></div></div>`;
+    box.dataset.source = lot.source; box.dataset.location = lot.location;
+    box.querySelectorAll("[data-f]").forEach((el) => el.addEventListener("input", () => {
+      el.dataset.touched = "1";
+      if (el.dataset.f === "to_state") { storage.set(STATE_KEY, el.value); box.querySelector('[data-f="transport"]').dataset.touched = ""; }
+      if (el.dataset.f === "bid") box.querySelector('[data-f="auction_fee"]').dataset.touched = "";
+      clearTimeout(box._t); box._t = setTimeout(() => runEstimate(box), 300);
+    }));
+    runEstimate(box);
+  }
+
+  async function runEstimate(box) {
+    const f = (k) => box.querySelector(`[data-f="${k}"]`);
+    const num = (k) => { const v = f(k).value; return v === "" ? null : Number(v); };
+    const body = { source: box.dataset.source, location: box.dataset.location || null,
+      bid: num("bid") || 0, to_state: f("to_state").value || null,
+      other_fees: num("other_fees") || 0, tax_pct: num("tax_pct") || 0, shipping: num("shipping") || 0 };
+    for (const k of ["auction_fee", "buyer_premium_pct", "transport"]) if (f(k).dataset.touched && f(k).value !== "") body[k] = num(k);
+    try {
+      const e = await api("/api/estimate", { method: "POST", body: JSON.stringify(body) });
+      for (const k of ["auction_fee", "buyer_premium_pct", "transport"]) if (!f(k).dataset.touched) f(k).value = e[k];
+      box.querySelector(".est-out").innerHTML = `<div class="kv">
+        <span>Bid</span><span>${esc(money(e.bid))}</span>
+        <span>Auction fee</span><span>${esc(money(e.auction_fee))}</span>
+        <span>Buyer premium (${esc(e.buyer_premium_pct)}%)</span><span>${esc(money(e.buyer_premium))}</span>
+        <span>Transport${e.transport_miles ? ` (${esc(e.from_state)}→${esc(e.to_state)}, ~${esc(e.transport_miles)} mi)` : ""}</span><span>${esc(money(e.transport))}</span>
+        <span>Other fees</span><span>${esc(money(e.other_fees))}</span>
+        <span>Tax</span><span>${esc(money(e.tax))}</span>
+        <span>Export shipping</span><span>${esc(money(e.shipping))}</span></div>
+        <div class="total">Total ≈ ${esc(money(e.total))}</div>
+        <div class="hint">${esc(e.note)} ${!e.to_state ? "Pick your state to estimate transport." : ""}</div>`;
+    } catch (err) { box.querySelector(".est-out").innerHTML = `<div class="msg err">${esc(err.message)}</div>`; }
+  }
+
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest(".est-btn");
+    if (b) openEstimate(b);
+  });
+
+  // ---- bulk search ---------------------------------------------------------
+  let bulkJobId = null, bulkTimer = null;
+  function renderBulk(job) {
+    const rows = job.rows || [];
+    const statusTxt = job.status === "done" ? `Done: ${job.done} of ${job.total} VINs searched.`
+      : job.status === "failed" ? `Failed: ${job.error || "unknown error"}`
+      : `Searching… ${job.done} of ${job.total} done.`;
+    showMsg($("bulkMsg"), statusTxt, job.status === "failed" ? "err" : job.status === "done" ? "ok" : "warn");
+    $("bulkCsv").hidden = job.status !== "done";
+    if (!rows.length) { $("bulkOut").innerHTML = ""; return; }
+    $("bulkOut").innerHTML = `<div class="tblwrap"><table class="tbl"><thead><tr><th>VIN</th><th>Result</th><th>Best match</th><th>Sale</th><th>Bid</th></tr></thead><tbody>
+      ${rows.map((r) => { const b = r.best || {}; const u = safeUrl(b.url);
+        return `<tr><td class="mono"><a href="?vin=${esc(r.vin)}">${esc(r.vin)}</a></td>
+          <td>${esc(r.status)}${r.possible_matches ? `<br><span class="muted">+${esc(r.possible_matches)} possible</span>` : ""}</td>
+          <td>${b.source ? `${esc(b.source.toUpperCase())} ${u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(b.lot_id)}</a>` : esc(b.lot_id)}<br><span class="muted">${esc([b.year, b.make, b.model].filter(Boolean).join(" "))} · ${esc(b.location || "")}</span>` : "—"}</td>
+          <td>${esc(b.sale_date ? fmtDate(b.sale_date).split(",")[0] : "—")}</td>
+          <td>${esc(money(b.current_bid))}</td></tr>`; }).join("")}
+      </tbody></table></div>`;
+  }
+  async function pollBulk() {
+    clearTimeout(bulkTimer);
+    if (!bulkJobId) return;
+    try {
+      const job = await api(`/api/bulk/${bulkJobId}`);
+      renderBulk(job);
+      if (job.status === "queued" || job.status === "running") bulkTimer = setTimeout(pollBulk, 2500);
+      else loadMe();
+    } catch (e) { showMsg($("bulkMsg"), e.message); }
+  }
+  $("bulkBtn").addEventListener("click", async () => {
+    setBusy($("bulkBtn"), true, "Starting…");
+    try {
+      const r = await api("/api/bulk", { method: "POST", body: JSON.stringify({ vins: $("bulkVins").value }) });
+      bulkJobId = r.id;
+      if (r.invalid && r.invalid.length) showMsg($("msg"), `Skipped ${r.invalid.length} invalid entr${r.invalid.length > 1 ? "ies" : "y"}: ${r.invalid.slice(0, 5).join(", ")}`, "warn");
+      pollBulk();
+    } catch (e) { showMsg($("bulkMsg"), e.message + upgradeHint(e)); }
+    finally { setBusy($("bulkBtn"), false); }
+  });
+  $("bulkCsv").addEventListener("click", async () => {
+    const headers = {};
+    const token = storage.get(TOKEN_STORAGE), key = storage.get(KEY_STORAGE);
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (key) headers["X-API-Key"] = key;
+    const res = await fetch(`/api/bulk/${bulkJobId}/csv`, { headers });
+    if (!res.ok) { showMsg($("bulkMsg"), "Download failed."); return; }
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a"); a.href = url; a.download = `vin-search-${bulkJobId}.csv`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  async function loadLatestBulk() {
+    try {
+      const jobs = await api("/api/bulk");
+      if (jobs.length) { bulkJobId = jobs[0].id; pollBulk(); }
+    } catch { /* not critical */ }
+  }
+
+  // ---- alert channels --------------------------------------------------------
+  let CHANNELS = null;
+  async function loadChannels() {
+    try { CHANNELS = await api("/api/me/alerts/channels"); } catch { return; }
+    const u = me.user;
+    $("tgChan").hidden = !CHANNELS.telegram;
+    $("smsChan").hidden = !CHANNELS.sms;
+    $("remindHours").textContent = CHANNELS.reminder_hours;
+    $("remindToggle").checked = !!u.sale_reminders;
+    $("emailNote").textContent = CHANNELS.email ? `Email alerts also go to ${u.email}.` : "";
+    $("pushState").innerHTML = u.ntfy_topic
+      ? `On. In the free <b>ntfy</b> app (iPhone/Android) tap <b>+</b> and subscribe to: <span class="mono">${esc(u.ntfy_topic)}</span>`
+      : "Get instant alerts on your phone. No account needed.";
+    $("pushOn").hidden = !!u.ntfy_topic; $("pushOff").hidden = !u.ntfy_topic;
+    $("tgState").textContent = u.telegram_connected ? "Connected." : "Get alerts in a Telegram chat.";
+    $("tgOn").hidden = !!u.telegram_connected; $("tgOff").hidden = !u.telegram_connected;
+    if (document.activeElement !== $("phone")) $("phone").value = u.phone || "";
+  }
+  async function channelAction(fn, okMsg) {
+    try { const r = await fn(); await loadMe(); await loadChannels(); if (okMsg) showMsg($("acctMsg"), okMsg, "ok"); return r; }
+    catch (e) { showMsg($("acctMsg"), e.message + upgradeHint(e)); }
+  }
+  $("pushOn").addEventListener("click", () => channelAction(() => api("/api/me/ntfy", { method: "POST" }), "Phone push is on. Subscribe to your topic in the ntfy app, then send a test alert."));
+  $("pushOff").addEventListener("click", () => channelAction(() => api("/api/me/ntfy", { method: "DELETE" }), "Phone push turned off."));
+  $("tgOn").addEventListener("click", async () => {
+    const w = window.open("about:blank", "_blank");
+    try { const r = await api("/api/me/telegram/link", { method: "POST" }); if (w) w.location = r.url; else location.href = r.url;
+      showMsg($("acctMsg"), "In Telegram, tap Start. Then come back and refresh this page.", "ok"); }
+    catch (e) { if (w) w.close(); showMsg($("acctMsg"), e.message); }
+  });
+  $("tgOff").addEventListener("click", () => channelAction(() => api("/api/me/telegram", { method: "DELETE" }), "Telegram disconnected."));
+  $("savePhone").addEventListener("click", () => channelAction(() => api("/api/me/alerts", { method: "PATCH", body: JSON.stringify({ phone: $("phone").value.trim() }) }), "Phone saved. SMS alerts are on (Pro)."));
+  $("remindToggle").addEventListener("change", () => channelAction(() => api("/api/me/alerts", { method: "PATCH", body: JSON.stringify({ sale_reminders: $("remindToggle").checked }) }), "Saved."));
+  $("testAlert").addEventListener("click", async () => {
+    setBusy($("testAlert"), true, "Sending…");
+    try {
+      const r = await api("/api/me/test-alert", { method: "POST" });
+      const parts = Object.entries(r.channels).map(([k, v]) => `${k}: ${v ? "sent ✓" : "failed ✗"}`);
+      showMsg($("acctMsg"), parts.join(" · "), Object.values(r.channels).every(Boolean) ? "ok" : "warn");
+    } catch (e) { showMsg($("acctMsg"), e.message); }
+    finally { setBusy($("testAlert"), false); }
+  });
+
   async function startApp() {
     if (!storage.get(TOKEN_STORAGE) && !storage.get(KEY_STORAGE)) { showLoggedOut(); return false; }
     if (!(await loadMe())) { showLoggedOut(); return false; }
-    loadWatchlist(); loadSaved();
+    loadWatchlist(); loadSaved(); loadChannels(); loadLatestBulk();
     const params = new URLSearchParams(location.search);
     const billing = params.get("billing");
     if (billing === "success") showMsg($("msg"), "Thanks! Your Pro plan is active (it can take a few seconds to show).", "ok");

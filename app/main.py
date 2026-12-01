@@ -17,16 +17,17 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import auth, billing
+from app import auth, billing, features
 from app.aggregator import search_all
 from app.auth import current_user, get_app_settings, get_session
 from app.cache import get_cached, set_cached
 from app.config import Settings, get_settings
 from app.db import (
+    BulkJob,
     SavedSearch,
     User,
     WatchedVin,
@@ -37,12 +38,14 @@ from app.db import (
     run_migrations,
 )
 from app.decoder import decode_vin
+from app.history import record_history
 from app.joblock import single_instance
 from app.logging_setup import configure_logging
 from app.models import Lot
 from app.plans import ensure_can_add, ensure_search_quota, limits_for, log_search, usage
 from app.ratelimit import RateLimiter, client_ip, enforce
 from app.registry import build_providers
+from app.reminders import send_sale_reminders
 from app.saved_searches import run_saved_searches
 from app.vin import clean_vin, validate_vin
 from app.watcher import check_watchlist, job_kwargs
@@ -138,6 +141,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.scheduler = None
         app.state.watch_lock = asyncio.Lock()  # manual + scheduled checks never overlap
         app.state.saved_lock = asyncio.Lock()
+        app.state.bulk_tasks = set()
+        await asyncio.to_thread(_fail_interrupted_bulk_jobs, app.state.session_factory)
         if not app.state.providers:
             log.warning("No auction sources enabled. Set APIFY_TOKEN or ENABLE_MOCK_PROVIDER=true.")
         if settings.enable_scheduler:
@@ -155,6 +160,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 minutes=settings.saved_search_interval_minutes,
                 args=[app],
                 **job_kwargs("saved_searches"),
+            )
+            scheduler.add_job(
+                _scheduled_reminders,
+                "interval",
+                minutes=settings.reminder_interval_minutes,
+                args=[app],
+                **job_kwargs("sale_reminders"),
             )
             scheduler.start()
             app.state.scheduler = scheduler
@@ -290,6 +302,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         log_search(session, user, vin)
         new_lots = record_sightings(session, user.id, vin, result.lots)
+        record_history(session, vin, result.lots)
         payload = {
             "vin": vin,
             "found": len(result.lots),
@@ -478,6 +491,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(auth.router)
     app.include_router(billing.router)
+    app.include_router(features.router)
     app.include_router(api)
     return app
 
@@ -493,6 +507,23 @@ async def _scheduled_watch_job(app: FastAPI) -> None:
             await _run_watch_job(app)
         else:
             log.info("watchlist job running on another instance; skipping")
+
+
+def _fail_interrupted_bulk_jobs(session_factory: Any) -> None:
+    """Bulk jobs run in-process; a restart interrupts them. Mark them so users can rerun."""
+    with session_factory() as session:
+        session.execute(
+            update(BulkJob)
+            .where(BulkJob.status.in_(("queued", "running")))
+            .values(status="failed", error="Interrupted by a server restart. Please run it again.")
+        )
+        session.commit()
+
+
+async def _scheduled_reminders(app: FastAPI) -> None:
+    with single_instance(app.state.engine, "sale_reminders") as got:
+        if got:
+            await send_sale_reminders(app.state.settings, app.state.session_factory, app.state.http)
 
 
 async def _scheduled_saved_job(app: FastAPI) -> None:

@@ -69,6 +69,16 @@ Interactive docs: `/docs`.
 | POST | `/api/billing/checkout` | → `{url}` Stripe Checkout for Pro |
 | POST | `/api/billing/portal` | → `{url}` Stripe billing portal |
 | POST | `/api/billing/webhook` | Stripe webhook (signature checked) |
+| GET | `/api/vin/{vin}/report` | VIN history & price report (free: 3 latest entries, Pro: all) |
+| GET/POST | `/api/estimate/config`, `/api/estimate` | Landed-cost calculator: `{source, bid, location, to_state, ...}` → breakdown + total |
+| POST | `/api/bulk` | Pro: `{vins: "pasted text" \| [..]}` → 202 job (runs in the background) |
+| GET | `/api/bulk`, `/api/bulk/{id}`, `/api/bulk/{id}/csv` | Bulk jobs, progress + results, CSV download |
+| PATCH | `/api/me/alerts` | `{phone, sale_reminders}` |
+| GET | `/api/me/alerts/channels` | Which alert channels this server supports |
+| POST/DELETE | `/api/me/ntfy`, `/api/me/telegram/link`, `/api/me/telegram` | Turn phone push / Telegram on or off |
+| POST | `/api/me/test-alert` | Send a sample alert to every channel you set up |
+| POST | `/api/telegram/webhook` | Telegram bot webhook (secret header checked) |
+| POST | `/api/admin/telegram/setup` | Admin: point the Telegram bot at this server |
 | POST | `/api/admin/users/plan` | Admin (`X-API-Key`) only: `{email, plan: free|pro}` sets a plan by hand |
 | DELETE | `/api/admin/users/{email}` | Admin only: deletes a user and all their data |
 
@@ -84,6 +94,32 @@ Only real scraper runs count toward the daily limit. Repeat searches served from
 (`CACHE_MINUTES`) are free. All limits can be changed in `.env` (`-1` = unlimited, `0` = not allowed).
 
 ---
+
+## Features
+
+- **VIN history & price report:** every listing any search has seen for a VIN (auction, lot,
+  sale date, top bid seen, location, damage, title, odometer), shared across users because it's
+  public auction data. Free plan sees the 3 latest entries; Pro sees all.
+- **Landed-cost calculator:** "Estimate total cost" on every listing. Bid + auction fee
+  (simplified Copart/IAAI tiers) + buyer's premium (HiBid/GovDeals) + transport between US
+  states (`TRANSPORT_*` rates) + other fees + tax + export shipping. Every number is editable.
+- **Bulk VIN search (Pro):** paste up to `BULK_MAX_VINS_PRO` VINs; runs in the background
+  (`BULK_CONCURRENCY` at a time), uses the cache, results table + CSV download.
+- **Alerts:** Discord/Slack webhook, email, **phone push via ntfy** (free app, no account),
+  **Telegram**, **SMS via Twilio** (Pro). Plus a **"sale within 24 hours" reminder** for
+  confirmed lots of watched VINs (each lot reminded once).
+
+### Setting up Telegram alerts (free, 5 minutes)
+1. In Telegram, message **@BotFather** → `/newbot` → copy the token and the bot username.
+2. Set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` (no @) and a long random
+   `TELEGRAM_WEBHOOK_SECRET` in Render's environment.
+3. Once deployed, run (with your admin key):
+   `curl -X POST https://<your-app>/api/admin/telegram/setup -H "X-API-Key: <API_KEY>" -H "Content-Type: application/json" -d '{}'`
+4. Users tap **Connect Telegram** in Account → **Start** in the bot chat.
+
+### Setting up SMS (paid)
+Create a Twilio account and phone number, then set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`
+and `TWILIO_FROM_NUMBER`. Only Pro users get SMS (you pay per message).
 
 ## How it works
 

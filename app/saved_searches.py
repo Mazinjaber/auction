@@ -11,10 +11,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.aggregator import search_keywords_all
-from app.alerts import send_alert
 from app.config import Settings
 from app.db import SavedSearch, SavedSearchHit, User, utcnow
 from app.models import Lot
+from app.notify import notify_user
 from app.providers.base import Provider
 
 log = logging.getLogger(__name__)
@@ -109,15 +109,7 @@ async def run_saved_searches(
                 user = session.get(User, ss.user_id)
                 session.commit()
                 if new and not first_run and user:
-                    await send_alert(
-                        settings,
-                        f"saved search '{query}'",
-                        new,
-                        client,
-                        email_to=user.email,
-                        webhook_url=user.alert_webhook_url,
-                        use_global_channels=user.is_admin,
-                    )
+                    await notify_user(settings, user, f"saved search '{query}'", new, client)
                 out[ss_id] = {
                     "query": query,
                     "matches": [lot.to_dict() for lot in matches],

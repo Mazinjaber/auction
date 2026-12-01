@@ -147,6 +147,30 @@ class Settings(BaseSettings):
     enable_bidcars: bool = True
     bidcars_timeout_s: float = 30.0
 
+    # --- VIN history report ---
+    history_free_entries: int = 3  # free plan sees this many latest entries; Pro sees all
+
+    # --- Landed-cost calculator (estimates; users can edit every number) ---
+    transport_rate_per_mile: float = 0.90
+    transport_rate_per_mile_long: float = 0.65  # beyond 1,000 miles
+    transport_min: float = 200.0
+
+    # --- Bulk VIN search (-1 = unlimited, 0 = not allowed) ---
+    bulk_max_vins_free: int = 0
+    bulk_max_vins_pro: int = 50
+    bulk_concurrency: int = 3
+
+    # --- Extra alert channels ---
+    telegram_bot_token: str = ""
+    telegram_bot_username: str = ""  # without @, for the "Connect Telegram" link
+    telegram_webhook_secret: str = ""
+    twilio_account_sid: str = ""
+    twilio_auth_token: str = ""
+    twilio_from_number: str = ""  # E.164, e.g. +15551234567
+    ntfy_base_url: str = "https://ntfy.sh"
+    reminder_hours: int = 24  # remind when a watched car's sale is this close
+    reminder_interval_minutes: int = 30
+
     # --- VIN decode ---
     nhtsa_timeout_s: float = 10.0
 

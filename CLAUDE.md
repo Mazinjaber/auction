@@ -25,6 +25,9 @@ Guidance for Claude Code working in this repo.
 11. Partial (masked-VIN) matches are never alerted on; only exact matches. Verify via `full_vin_for`.
 12. Scrapling is pinned (`scrapling[fetchers]==0.5.2`); only its HTTP fetcher is used (no browser).
 13. Test fixtures must not contain personal data (strip seller names/emails/phones).
+14. `vehicle_history` is shared (public auction data only, never user info). Per-user data stays
+    in `lot_sightings` / `watched_vins`.
+15. Bulk jobs run in-process; startup marks interrupted jobs failed so users can rerun them.
 
 ## Layout
 - `app/main.py` app factory `create_app(settings)`, lifespan, middleware, routes
@@ -35,6 +38,9 @@ Guidance for Claude Code working in this repo.
 - `app/auth.py` signup/login/JWT, `current_user` (API_KEY header = admin) · `app/plans.py` limits
 - `app/billing.py` Stripe REST via httpx + webhook signature check
 - `app/ratelimit.py` in-memory limiter · `app/logging_setup.py` text/JSON logs · `app/joblock.py`
+- `app/features.py` routes: VIN report, cost estimate, bulk jobs, alert channels, Telegram webhook
+- `app/history.py` shared VIN history · `app/costs.py` fee tiers + state-to-state transport
+- `app/bulk.py` background bulk jobs + CSV · `app/notify.py` all channels · `app/reminders.py`
 - `app/providers/bidcars.py` bid.cars via Scrapling (VIN lookup + `full_vin_for` verifier)
 - `app/registry.py` providers from settings (+ `EXTRA_APIFY_SOURCES` JSON list) · `app/static/index.html` the whole UI (vanilla JS)
 
@@ -45,6 +51,8 @@ Guidance for Claude Code working in this repo.
       (Scrapling), HiBid, GovDeals, Copart Canada; partial matches verified via bid.cars.
 - [x] Phase 4: accounts (argon2 + JWT), plans (402/429), Stripe test mode, saved searches, UI
 - [x] Deployed (free): Render + Neon, see "Live deployment"
+- [x] Features: VIN history & price report, landed-cost calculator, bulk VIN search,
+      alerts via ntfy push / Telegram / SMS + 24h sale reminders (migration 0003)
 - [x] Phase 5: Dockerfile (non-root), compose (api + postgres), JSON logs, /health DB check,
       Sentry, rate limits, Postgres job lock, GitHub Actions CI, DigitalOcean deploy guide
 

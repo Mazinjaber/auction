@@ -63,6 +63,12 @@ class User(Base):
     stripe_customer_id: Mapped[str | None] = mapped_column(String(100), index=True, default=None)
     stripe_subscription_id: Mapped[str | None] = mapped_column(String(100), default=None)
     subscription_status: Mapped[str | None] = mapped_column(String(40), default=None)
+    # Extra alert channels
+    telegram_chat_id: Mapped[str | None] = mapped_column(String(40), default=None)
+    telegram_link_code: Mapped[str | None] = mapped_column(String(40), index=True, default=None)
+    phone: Mapped[str | None] = mapped_column(String(20), default=None)  # E.164, for SMS
+    ntfy_topic: Mapped[str | None] = mapped_column(String(80), default=None)  # phone push
+    sale_reminders: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
     def to_dict(self) -> dict[str, Any]:
@@ -74,6 +80,10 @@ class User(Base):
             "alert_webhook_url": self.alert_webhook_url,
             "subscription_status": self.subscription_status,
             "has_billing": bool(self.stripe_customer_id),
+            "telegram_connected": bool(self.telegram_chat_id),
+            "phone": self.phone,
+            "ntfy_topic": self.ntfy_topic,
+            "sale_reminders": self.sale_reminders,
             "created_at": iso(self.created_at),
         }
 
@@ -183,6 +193,75 @@ class SavedSearchHit(Base):
     lot_id: Mapped[str] = mapped_column(String(100))
     data: Mapped[dict[str, Any]] = mapped_column(default=dict)
     first_seen: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class VehicleHistory(Base):
+    """Every listing ever seen for a VIN, across all users (public auction data).
+
+    Powers the VIN history & price report. Per-user `lot_sightings` stay separate
+    because they decide what is "new" for each user's alerts.
+    """
+
+    __tablename__ = "vehicle_history"
+    __table_args__ = (UniqueConstraint("source", "lot_id", name="uq_history_source_lot"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    vin: Mapped[str] = mapped_column(String(17), index=True)
+    source: Mapped[str] = mapped_column(String(50))
+    lot_id: Mapped[str] = mapped_column(String(100))
+    vin_match: Mapped[str | None] = mapped_column(String(10), default=None)
+    sale_date: Mapped[str | None] = mapped_column(String(40), default=None)
+    last_bid: Mapped[float | None] = mapped_column(Float, default=None)
+    max_bid: Mapped[float | None] = mapped_column(Float, default=None)
+    data: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    first_seen: Mapped[datetime] = mapped_column(default=utcnow)
+    last_seen: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class BulkJob(Base):
+    """A bulk VIN search running in the background."""
+
+    __tablename__ = "bulk_jobs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = _user_fk()
+    status: Mapped[str] = mapped_column(String(20), default="queued")  # queued|running|done|failed
+    total: Mapped[int] = mapped_column(Integer, default=0)
+    done: Mapped[int] = mapped_column(Integer, default=0)
+    vins: Mapped[dict[str, Any]] = mapped_column(default=dict)  # {"vins": [...]}
+    results: Mapped[dict[str, Any]] = mapped_column(default=dict)  # {"rows": [...]}
+    error: Mapped[str | None] = mapped_column(Text, default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(default=None)
+
+    def to_dict(self, include_rows: bool = True) -> dict[str, Any]:
+        out = {
+            "id": self.id,
+            "status": self.status,
+            "total": self.total,
+            "done": self.done,
+            "error": self.error,
+            "created_at": iso(self.created_at),
+            "finished_at": iso(self.finished_at),
+        }
+        if include_rows:
+            out["rows"] = (self.results or {}).get("rows", [])
+        return out
+
+
+class SaleReminder(Base):
+    """A 'sale soon' reminder already sent (so each lot is reminded once per user)."""
+
+    __tablename__ = "sale_reminders"
+    __table_args__ = (
+        UniqueConstraint("user_id", "source", "lot_id", name="uq_reminder_user_source_lot"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = _user_fk()
+    source: Mapped[str] = mapped_column(String(50))
+    lot_id: Mapped[str] = mapped_column(String(100))
+    sent_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
 class SearchCache(Base):
