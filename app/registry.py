@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import json
+
 from app.config import Settings
 from app.providers.apify import ApifyProvider
 from app.providers.base import Provider
+from app.providers.bidcars import BidCarsProvider
 from app.providers.mock import MockProvider
 
 
@@ -35,6 +38,24 @@ def build_providers(settings: Settings) -> list[Provider]:
                     keyword_template=settings.iaai_keyword_template,
                 )
             )
+        names = {p.name for p in providers}
+        for spec in json.loads(settings.extra_apify_sources or "[]"):
+            if not spec.get("enabled", True) or spec["name"] in names:
+                continue
+            names.add(spec["name"])
+            providers.append(
+                ApifyProvider(
+                    name=spec["name"],
+                    actor_id=spec["actor_id"],
+                    input_template=spec["input_template"],
+                    token=settings.apify_token,
+                    timeout_s=settings.apify_timeout_s,
+                    source_field=spec.get("source_field"),
+                    keyword_template=spec.get("keyword_template"),
+                )
+            )
+    if settings.enable_bidcars:
+        providers.append(BidCarsProvider(timeout_s=settings.bidcars_timeout_s))
     if settings.enable_mock_provider:
         providers.append(MockProvider())
     return providers

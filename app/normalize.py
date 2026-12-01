@@ -13,12 +13,12 @@ from app.vin import clean_vin
 # case-insensitively, and dotted paths ("vehicle.vin") reach into nested dicts.
 FIELD_KEYS: dict[str, list[str]] = {
     "lot_id": [
-        "lotNumber", "lot_number", "lotNo", "lot", "stockNumber", "stock_number",
+        "lotId", "lot_id", "lotNumber", "lot_number", "lotNo", "lot", "stockNumber", "stock_number",
         "salvageId", "salvage_id", "itemId", "ln", "id",
     ],
     "vin": [
         "vin", "maskedVIN", "masked_vin", "fullVin", "full_vin", "vinNumber", "vin_number",
-        "fv", "vehicle.vin",
+        "fv", "vin_serial", "vinSerial", "vehicle.vin",
     ],
     "year": ["year", "lotYear", "modelYear", "model_year", "vehicleYear", "lcy", "vehicle.year"],
     "make": ["make", "lotMakeDesc", "makeName", "mkn", "manufacturer", "vehicle.make"],
@@ -35,7 +35,10 @@ FIELD_KEYS: dict[str, list[str]] = {
         "titleType", "title_type", "saleTitleType", "titleDescription", "title_description",
         "titleDoc", "title_doc", "titleGroupDescription", "titleCode", "documentType", "td",
     ],
-    "odometer": ["odometer", "odometerReading", "odometer_reading", "mileage", "miles", "orr"],
+    "odometer": [
+        "odometer", "odometerReading", "odometer_reading", "mileage", "miles", "orr",
+        "meter_reading", "meterReading",
+    ],
     "current_bid": [
         "currentBid", "current_bid", "highBid", "high_bid", "bid", "currentPrice", "hb", "price",
     ],
@@ -45,7 +48,7 @@ FIELD_KEYS: dict[str, list[str]] = {
     ],
     "sale_date": [
         "saleDate", "sale_date", "auctionDate", "auction_date", "auctionDateTime",
-        "saleDateTime", "liveDate", "ad",
+        "saleDateTime", "liveDate", "ad", "bidCloseDateTime", "end_date", "endDate", "closeDate",
     ],
     "location": [
         "location", "location.name", "saleLocation", "sale_location", "yardName", "yard_name",
@@ -61,6 +64,17 @@ FIELD_KEYS: dict[str, list[str]] = {
 }  # fmt: skip
 
 _NUM_RE = re.compile(r"-?\d+(?:\.\d+)?")
+# A full VIN inside free text, e.g. "2012 Mazda5 Wagon VIN: JM1CW2BL0C0141475"
+_VIN_IN_TEXT = re.compile(
+    r"\b(?=[A-HJ-NPR-Z0-9]*\d)(?=[A-HJ-NPR-Z0-9]*[A-HJ-NPR-Z])[A-HJ-NPR-Z0-9]{17}\b"
+)
+_YEAR_AT_START = re.compile(r"^\s*((?:19|20)\d{2})\b")
+_TEXT_KEYS = ("title", "vehicleTitle", "name", "lotDescription", "description")
+_CITY_STATE_KEYS = (
+    ("auctionCity", "auctionState"),
+    ("city", "state"),
+    ("locationCity", "locationState"),
+)
 _DICT_URL_KEYS = ("url", "src", "link", "full", "large", "thumbnail", "value")
 
 
@@ -177,19 +191,42 @@ def normalize_record(source: str, record: dict[str, Any]) -> Lot | None:
     lot_id = _to_str(_pick(record, "lot_id"))
     if not lot_id:
         return None
+    texts = [str(record[k]) for k in _TEXT_KEYS if isinstance(record.get(k), str)]
     vin = _to_str(_pick(record, "vin"))
+    if not vin:  # HiBid-style listings only mention the VIN in the title/description
+        found = next(
+            (m.group() for t in texts for m in [_VIN_IN_TEXT.search(t.upper())] if m), None
+        )
+        vin = found
     year = _to_int(_pick(record, "year"))
+    if year is None and texts:
+        m = _YEAR_AT_START.match(texts[0])
+        year = int(m.group(1)) if m else None
     model = _to_str(_pick(record, "model"))
     trim = _to_str(_pick(record, "trim"))
     if model and trim and trim.lower() not in model.lower():
         model = f"{model} {trim}"
     buy_now = parse_number(_pick(record, "buy_now"))
+    make = _to_str(_pick(record, "make"))
+    if not make and not model and texts:  # no structured fields: show the cleaned title
+        model = (
+            re.sub(r"\s*VIN\s*[:#]?\s*[A-Z0-9]{17}\s*", " ", texts[0], flags=re.I).strip() or None
+        )
+        if model and year and model.startswith(str(year)):
+            model = model[4:].strip() or None
+    location = _to_str(_pick(record, "location"))
+    if not location:
+        for city_key, state_key in _CITY_STATE_KEYS:
+            parts = [_to_str(record.get(city_key)), _to_str(record.get(state_key))]
+            if any(parts):
+                location = ", ".join(p for p in parts if p)
+                break
     return Lot(
         source=source,
         lot_id=lot_id,
         vin=clean_vin(vin) or None,
         year=year if year and 1900 < year < 2100 else None,
-        make=_to_str(_pick(record, "make")),
+        make=make,
         model=model,
         damage=_to_str(_pick(record, "damage")),
         title_type=_to_str(_pick(record, "title_type")),
@@ -197,7 +234,7 @@ def normalize_record(source: str, record: dict[str, Any]) -> Lot | None:
         current_bid=parse_number(_pick(record, "current_bid")),
         buy_now=buy_now if buy_now and buy_now > 0 else None,  # 0 = no buy-now offer
         sale_date=parse_sale_date(_pick(record, "sale_date")),
-        location=_to_str(_pick(record, "location")),
+        location=location,
         url=_to_str(_pick(record, "url")),
         image_url=_to_str(_pick(record, "image_url")),
         raw=record,

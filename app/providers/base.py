@@ -13,6 +13,7 @@ class ProviderError(Exception):
 
 class Provider(ABC):
     name: str
+    supports_keywords: bool = True  # False = skipped by saved-search (keyword) runs
 
     @abstractmethod
     async def search(self, vin: str) -> list[Lot]:

@@ -68,8 +68,50 @@ async def _gather(
     return SearchResult(vin=label, lots=lots, sources=statuses)
 
 
-async def search_all(providers: list[Provider], vin: str, timeout_s: float) -> SearchResult:
-    """Search every provider for one VIN; keep exact or masked matches only."""
+VerifyFn = Callable[[Lot], Awaitable[str | None]]
+
+
+async def verify_partials(
+    lots: list[Lot], vin: str, verify: VerifyFn, max_checks: int = 12, concurrency: int = 4
+) -> list[Lot]:
+    """Resolve masked ("partial") matches to full VINs.
+
+    A masked VIN only proves the first 11 characters (model/year/plant), so most partial
+    matches are other cars. For each one we look up the full VIN: same VIN -> exact match;
+    different VIN -> dropped; unknown -> kept as a clearly labeled possible match.
+    """
+    sem = asyncio.Semaphore(concurrency)
+    partial = [lot for lot in lots if lot.vin_match == "partial"][:max_checks]
+
+    async def check(lot: Lot) -> tuple[Lot, str | None]:
+        async with sem:
+            try:
+                return lot, await asyncio.wait_for(verify(lot), timeout=40)
+            except Exception as exc:  # noqa: BLE001 - verification is best effort
+                log.info("could not verify %s: %s", lot.key, type(exc).__name__)
+                return lot, None
+
+    drop: set[str] = set()
+    for lot, full in await asyncio.gather(*(check(lot) for lot in partial)):
+        if full is None:
+            continue
+        if full == vin:
+            lot.vin, lot.vin_match = full, "exact"
+        else:
+            drop.add(lot.key)
+    if drop:
+        log.info("dropped %d partial matches that are different cars", len(drop))
+    return [lot for lot in lots if lot.key not in drop]
+
+
+async def search_all(
+    providers: list[Provider], vin: str, timeout_s: float, verify: VerifyFn | None = None
+) -> SearchResult:
+    """Search every provider for one VIN; keep exact or masked matches only.
+
+    Partial (masked) matches are verified with `verify`, or with the first provider that
+    offers `full_vin_for` (bid.cars) when no function is given.
+    """
 
     def keep(lot: Lot) -> bool:
         if not vin_matches(vin, lot.vin):
@@ -77,11 +119,26 @@ async def search_all(providers: list[Provider], vin: str, timeout_s: float) -> S
         lot.vin_match = "partial" if is_masked(lot.vin or "") else "exact"
         return True
 
-    return await _gather(providers, lambda p: p.search(vin), keep, timeout_s, vin)
+    result = await _gather(providers, lambda p: p.search(vin), keep, timeout_s, vin)
+    if verify is None:
+        verify = next((p.full_vin_for for p in providers if hasattr(p, "full_vin_for")), None)
+    if verify is not None and any(lot.vin_match == "partial" for lot in result.lots):
+        kept = await verify_partials(result.lots, vin, verify)
+        kept_keys = {lot.key for lot in kept}
+        dropped: dict[str, int] = {}
+        for lot in result.lots:
+            if lot.key not in kept_keys:
+                dropped[lot.source] = dropped.get(lot.source, 0) + 1
+        for status in result.sources:  # keep per-source counts honest after drops
+            status.count = max(0, status.count - dropped.get(status.source, 0))
+        result.lots = kept
+        result.lots.sort(key=lambda lot: (lot.vin_match != "exact", _sort_key(lot)))
+    return result
 
 
 async def search_keywords_all(
     providers: list[Provider], query: str, timeout_s: float
 ) -> SearchResult:
-    """Free-text search on every provider (used by saved searches); caller filters."""
-    return await _gather(providers, lambda p: p.search_keywords(query), bool, timeout_s, query)
+    """Free-text search on every provider that supports it (saved searches); caller filters."""
+    able = [p for p in providers if p.supports_keywords]
+    return await _gather(able, lambda p: p.search_keywords(query), bool, timeout_s, query)

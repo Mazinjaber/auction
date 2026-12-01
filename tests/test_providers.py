@@ -86,14 +86,14 @@ async def test_mock_provider():
 
 
 def test_registry():
-    assert build_providers(Settings(_env_file=None)) == []
-    names = [p.name for p in build_providers(Settings(_env_file=None, apify_token="t"))]
+    base = {"_env_file": None, "enable_bidcars": False, "extra_apify_sources": "[]"}
+    assert build_providers(Settings(**base)) == []
+    names = [p.name for p in build_providers(Settings(**base, apify_token="t", enable_iaai=True))]
     assert names == ["copart", "iaai"]
-    s = Settings(_env_file=None, apify_token="t", enable_iaai=False, enable_mock_provider=True)
+    s = Settings(**base, apify_token="t", enable_iaai=False, enable_mock_provider=True)
     assert [p.name for p in build_providers(s)] == ["copart", "mock"]
-    assert [
-        p.name for p in build_providers(Settings(_env_file=None, enable_mock_provider=True))
-    ] == ["mock"]
+    mock_only = Settings(**base, enable_mock_provider=True)
+    assert [p.name for p in build_providers(mock_only)] == ["mock"]
 
 
 def test_settings_reject_bad_json_template():

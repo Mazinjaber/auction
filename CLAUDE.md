@@ -22,6 +22,9 @@ Guidance for Claude Code working in this repo.
 8. Every query on user data filters by `user_id`. Customer alerts never use the global channels.
 9. Plan limits: -1 = unlimited, 0 = not allowed. Only non-cached searches count.
 10. Background jobs that run on a schedule go through `app/joblock.single_instance`.
+11. Partial (masked-VIN) matches are never alerted on; only exact matches. Verify via `full_vin_for`.
+12. Scrapling is pinned (`scrapling[fetchers]==0.5.2`); only its HTTP fetcher is used (no browser).
+13. Test fixtures must not contain personal data (strip seller names/emails/phones).
 
 ## Layout
 - `app/main.py` app factory `create_app(settings)`, lifespan, middleware, routes
@@ -32,14 +35,14 @@ Guidance for Claude Code working in this repo.
 - `app/auth.py` signup/login/JWT, `current_user` (API_KEY header = admin) · `app/plans.py` limits
 - `app/billing.py` Stripe REST via httpx + webhook signature check
 - `app/ratelimit.py` in-memory limiter · `app/logging_setup.py` text/JSON logs · `app/joblock.py`
-- `app/registry.py` providers from settings · `app/static/index.html` the whole UI (vanilla JS)
+- `app/providers/bidcars.py` bid.cars via Scrapling (VIN lookup + `full_vin_for` verifier)
+- `app/registry.py` providers from settings (+ `EXTRA_APIFY_SOURCES` JSON list) · `app/static/index.html` the whole UI (vanilla JS)
 
 ## Status
 - [x] Phase 1: core search engine
 - [x] Phase 2: API, DB (Alembic), cache, watchlist, alerts, UI
-- [~] Phase 3: real data. Done: original actor proven unusable (ignores input); switched to
-      memo23/copart-scraper (VIN filter verified) + crawloop/iaai-scraper; real fixtures + tests;
-      cost ~$0.012 per VIN search. Open: verify IAAI with a full VIN of a listed car.
+- [x] Phase 3: real data. Copart (memo23, VIN prefix), IAAI + Copart full VINs via bid.cars
+      (Scrapling), HiBid, GovDeals, Copart Canada; partial matches verified via bid.cars.
 - [x] Phase 4: accounts (argon2 + JWT), plans (402/429), Stripe test mode, saved searches, UI
 - [x] Deployed (free): Render + Neon, see "Live deployment"
 - [x] Phase 5: Dockerfile (non-root), compose (api + postgres), JSON logs, /health DB check,
@@ -56,8 +59,7 @@ Guidance for Claude Code working in this repo.
 - Keep-awake: UptimeRobot pings `/ping` every 5 minutes.
 
 ## Next tasks
-1. Phase 3: search one full VIN that's listed on IAAI now; if IAAI doesn't find it, try
-   another IAAI actor (see README "Switching or re-checking an actor").
+1. Check bid.cars works from Render's servers (datacenter IPs may be blocked more often).
 2. Password reset + email verification (needs SMTP).
 3. Move rate limits to Redis if running more than 1 instance.
 4. Replace scraper providers with a licensed data feed before charging customers (see README legal note).

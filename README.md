@@ -6,8 +6,8 @@ history of every lot you've seen. You can **watch** VINs and **save searches** (
 to get an alert (Discord/Slack webhook or email) when a new listing appears. It has accounts, Free/Pro
 plans with Stripe billing, and a Docker setup ready to deploy.
 
-> **Status:** All 5 phases are built. Real Copart VIN lookup is verified. IAAI needs one check
-> with a full VIN. See "Real-data findings" below and `CLAUDE.md` for the roadmap.
+> **Status:** All 5 phases are built and deployed. Real VIN lookups verified on Copart, IAAI
+> (via bid.cars), HiBid and GovDeals. See "Sources" below and `CLAUDE.md` for the roadmap.
 
 ---
 
@@ -113,29 +113,47 @@ Copy it to `.env` and fill in what you need. Never commit `.env`.
 
 ---
 
-## Real-data findings (Phase 3, tested 2026-12-01)
+## Sources (tested with real VINs, 2026-12-01)
 
-| | Copart | IAAI |
-|---|---|---|
-| Actor | `memo23/copart-scraper` | `crawloop/iaai-scraper` |
-| VIN lookup | ✅ verified: its `vin` field filters by full VIN or prefix | ⚠️ uses IAAI's search box: a **full** VIN should match, a partial VIN is ignored (not yet verified with a full VIN) |
-| Run time | 10–25 s | 6–25 s |
-| Cost per VIN search | $0.009 per run + $0.00075 per lot | ~$0.0025 per lot (start fee $0.00005) |
+Every source is searched at the same time; a slow or failing one never blocks the others.
+A VIN search has no location filter, so each source covers **all of its yards / states**.
 
-**About $0.012 per VIN search** for both sources (measured). The cache (`CACHE_MINUTES`)
-makes repeat searches free.
+| Source | Covers | How it finds a VIN | Cost per search |
+|---|---|---|---|
+| `copart` | Copart USA, all yards + partner (offsite) lots | Apify `memo23/copart-scraper`, first 11 VIN characters | ~$0.009–0.02 |
+| `copart_ca` | Copart Canada | same actor, Canadian site | ~$0.009 |
+| `bidcars` | **Copart + IAAI with full VINs**, incl. lots sold in recent weeks | **Scrapling** (free): bid.cars VIN search → lot page | free |
+| `hibid` | Thousands of local/independent auction houses (HiBid) | Apify `parseforge/hibid-scraper`, text search | ~$0.03 |
+| `govdeals` | Government fleet vehicles, all states | Apify `scrapersdelight/govdeals-auction-scraper`, keyword search | ~$0.005 |
+| `iaai` (off) | IAAI direct | Apify `crawloop/iaai-scraper` | never found a VIN in tests, so off; bid.cars covers IAAI |
 
-What we learned:
-- The first default actor (`spry_frame/iaai-copart-vehicle-auction-scraper`) **ignores keywords
-  and search URLs** (it always returns the same newest lots), so it can't look up a VIN. Replaced.
-- Every public listing hides the last 6 VIN characters (`1G1RD6S52GU******`). Results match on the
-  first 11 and are labeled **partial VIN** in the UI.
-- Apify fills any input field you leave out with the actor's default (memo23 defaults to Copart
-  **UK**), so the templates set `"site": "us"` explicitly.
-- Real raw items are saved in `tests/fixtures/copart_item.json` and `iaai_item.json`, with tests.
+**About $0.05–0.07 per fresh VIN search** with everything on; the cache makes repeats free.
+Turn sources on/off in `.env` (`ENABLE_*`, `EXTRA_APIFY_SOURCES`).
 
-Still to verify: one full VIN of a car listed on IAAI right now (log in to IAAI, or look it up on
-bid.cars, to see the full VIN).
+**Exact vs possible matches.** Copart and IAAI hide the last 6 VIN characters publicly
+(`1FM5K8F85EG******`). Those first 11 characters only identify model, year and factory, so
+such a result may be a different car. The app checks every such "partial" result against
+bid.cars: same full VIN → shown as an exact match; different VIN → removed; not on bid.cars
+yet (it lists Copart lots only close to their sale date) → shown separately as a **possible
+match**. Watchlist alerts go out only for exact matches.
+
+**Not included (and why):** Manheim, America's Auto Auction (AAA), ACV, OPENLANE/ADESA are
+dealer-only wholesale auctions behind a login, so there is no legitimate public VIN search.
+Manheim's public lanes have an Apify actor (`recordsdata/manheim-scraper`, ~$0.02 per lot)
+if you want to add it via `EXTRA_APIFY_SOURCES`. stat.vin, poctra, autoastat and SalvageBid
+sit behind Cloudflare's browser check, which needs a real browser (too heavy for the free
+server); Scrapling's `StealthyFetcher` can do it on a bigger server.
+
+**No source can guarantee 100%:** listings appear and disappear hourly, dealer-only auctions
+are closed, and some lots are never mirrored. The watchlist re-checks every hour to catch
+new listings as they appear.
+
+### Adding another auction
+
+Add an entry to `EXTRA_APIFY_SOURCES` (JSON list) with `name`, `actor_id`, `input_template`
+(use `{vin}` or `{vin11}`) and optionally `keyword_template` (`{query}`). No code change needed.
+Test it first: take a VIN that is listed on that auction right now, search it, and also
+search a different VIN. If both return the same lots, the actor ignores your input.
 
 ### Switching or re-checking an actor
 

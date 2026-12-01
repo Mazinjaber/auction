@@ -39,6 +39,7 @@ def configure_logging(level: str = "INFO", fmt: str = "text") -> None:
     root.setLevel(level.upper())
     # httpx logs full request URLs at INFO; keep it at WARNING to stay quiet and safe.
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("scrapling").setLevel(logging.WARNING)  # it logs every fetch at INFO
     for name in ("uvicorn", "uvicorn.error"):
         logging.getLogger(name).handlers = []
         logging.getLogger(name).propagate = True

@@ -19,7 +19,7 @@ def _money(v: float | None) -> str:
     return f"${v:,.0f}" if v is not None else "-"
 
 
-def format_alert(label: str, lots: list[Lot]) -> str:
+def format_alert(label: str, lots: list[Lot], note: str | None = None) -> str:
     """`label` is a VIN or a description such as "saved search 'honda accord'"."""
     target = f"VIN {label}" if len(label) == 17 and " " not in label else label
     lines = [f"New auction listing(s) for {target}:"]
@@ -34,6 +34,8 @@ def format_alert(label: str, lots: list[Lot]) -> str:
             f"  Location: {lot.location or '-'}",
             f"  {lot.url or '(no link)'}",
         ]
+    if note:
+        lines += ["", note]
     return "\n".join(lines)
 
 
@@ -77,6 +79,7 @@ async def send_alert(
     email_to: str | None = None,
     webhook_url: str | None = None,
     use_global_channels: bool = True,
+    note: str | None = None,
 ) -> dict[str, bool]:
     """Send on every configured channel. Each channel fails independently and is logged.
 
@@ -86,7 +89,7 @@ async def send_alert(
     """
     if not lots:
         return {}
-    text = format_alert(vin, lots)
+    text = format_alert(vin, lots, note)
     results: dict[str, bool] = {}
     if use_global_channels:
         webhook_url = webhook_url or settings.alert_webhook_url

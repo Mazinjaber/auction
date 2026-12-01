@@ -125,3 +125,16 @@ def test_api_key_is_admin_override(make_client, settings):
 
 def test_api_key_ignored_when_not_configured(anon_client):
     assert anon_client.get("/api/me", headers={"X-API-Key": ""}).status_code == 401
+
+
+def test_watch_alerts_only_on_exact_matches(client, http_mock, monkeypatch):
+    from app.models import Lot
+
+    async def masked_only(self, vin):
+        return [Lot(source="mock", lot_id="P1", vin=vin[:11] + "******")]
+
+    monkeypatch.setattr(MockProvider, "search", masked_only)
+    client.patch("/api/me", json={"alert_webhook_url": WEBHOOK})
+    client.post("/api/watchlist", json={"vin": DEMO_VIN})
+    assert client.post("/api/watchlist/check").json() == {"new_lots_per_vin": {DEMO_VIN: 1}}
+    assert http_mock["webhook"].call_count == 0  # possible match only: no alert

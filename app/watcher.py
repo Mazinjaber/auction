@@ -58,15 +58,26 @@ async def check_watchlist(
                         watched.last_checked_at = utcnow()
                     user = session.get(User, uid)
                     session.commit()
-                if new_lots and user:
+                # Alert only on confirmed VINs. A "partial" match only shares the first 11
+                # characters (often a different car), so we just mention how many there are.
+                exact = [lot for lot in new_lots if lot.vin_match != "partial"]
+                possible = len(new_lots) - len(exact)
+                note = (
+                    f"Also {possible} new possible match(es) with the same first 11 VIN "
+                    "characters (could be other cars). Open the app to check them."
+                    if possible
+                    else None
+                )
+                if exact and user:
                     await send_alert(
                         settings,
                         vin,
-                        new_lots,
+                        exact,
                         client,
                         email_to=user.email,
                         webhook_url=user.alert_webhook_url,
                         use_global_channels=user.is_admin,
+                        note=note,
                     )
                 results[vin] = max(results[vin], len(new_lots))
             except Exception:

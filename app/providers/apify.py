@@ -68,7 +68,13 @@ class ApifyProvider(Provider):
         return self._client
 
     async def search(self, vin: str) -> list[Lot]:
-        return await self._run(fill_template(self.input_template, {"vin": vin}))
+        # {vin11} = the first 11 characters: exactly what Copart/IAAI show publicly, so a
+        # prefix search catches a listed car even when the auction hides the serial number.
+        return await self._run(fill_template(self.input_template, {"vin": vin, "vin11": vin[:11]}))
+
+    @property
+    def supports_keywords(self) -> bool:  # type: ignore[override]
+        return bool(self.keyword_template)
 
     async def search_keywords(self, query: str) -> list[Lot]:
         if not self.keyword_template:

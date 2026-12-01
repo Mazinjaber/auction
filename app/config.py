@@ -16,9 +16,62 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 COPART_ACTOR = "memo23/copart-scraper"
 IAAI_ACTOR = "crawloop/iaai-scraper"
 # memo23 defaults to Copart UK, so "site" must be "us".
-DEFAULT_COPART_INPUT = '{"site": "us", "vin": "{vin}", "maxItems": 5}'
+# {vin11} = first 11 VIN characters (what Copart shows publicly); offsite = partner lots.
+DEFAULT_COPART_INPUT = (
+    '{"site": "us", "vin": "{vin11}", "includeOffsiteLots": true, "maxItems": 10}'
+)
 DEFAULT_COPART_KEYWORD_INPUT = '{"site": "us", "freeTextQuery": "{query}", "maxItems": 20}'
 DEFAULT_IAAI_INPUT = '{"searchQuery": "{vin}", "maxItems": 3}'
+# More Apify-based auctions (JSON list). Each was tested to find a car by its full VIN.
+DEFAULT_EXTRA_SOURCES = json.dumps(
+    [
+        {
+            "name": "copart_ca",
+            "actor_id": "memo23/copart-scraper",
+            "enabled": True,
+            "input_template": {"site": "ca", "vin": "{vin11}", "maxItems": 10},
+            "keyword_template": {"site": "ca", "freeTextQuery": "{query}", "maxItems": 20},
+        },
+        {
+            "name": "hibid",
+            "actor_id": "parseforge/hibid-scraper",
+            "enabled": True,
+            "input_template": {
+                "mode": "lots",
+                "searchText": "{vin}",
+                "maxItems": 5,
+                "includeDescription": True,
+            },
+            "keyword_template": {
+                "mode": "lots",
+                "searchText": "{query}",
+                "maxItems": 20,
+                "includeDescription": True,
+            },
+        },
+        {
+            "name": "govdeals",
+            "actor_id": "scrapersdelight/govdeals-auction-scraper",
+            "enabled": True,
+            "input_template": {
+                "searchType": "keyword",
+                "keywords": ["{vin}"],
+                "states": [],
+                "categories": [],
+                "maxLots": 5,
+                "fetchDetails": True,
+            },
+            "keyword_template": {
+                "searchType": "keyword",
+                "keywords": ["{query}"],
+                "states": [],
+                "categories": [],
+                "maxLots": 20,
+                "fetchDetails": True,
+            },
+        },
+    ]
+)
 DEFAULT_IAAI_KEYWORD_INPUT = '{"searchQuery": "{query}", "maxItems": 20}'
 
 
@@ -80,11 +133,19 @@ class Settings(BaseSettings):
     copart_input_template: str = DEFAULT_COPART_INPUT
     copart_source_field: str = ""
     copart_keyword_template: str = DEFAULT_COPART_KEYWORD_INPUT
-    enable_iaai: bool = True
+    # Off by default: in Phase 3+ tests this actor never found a car by VIN (IAAI hides
+    # search results from non-members); bid.cars covers IAAI lots with full VINs instead.
+    enable_iaai: bool = False
     iaai_actor_id: str = IAAI_ACTOR
     iaai_input_template: str = DEFAULT_IAAI_INPUT
     iaai_source_field: str = ""
     iaai_keyword_template: str = DEFAULT_IAAI_KEYWORD_INPUT
+
+    extra_apify_sources: str = DEFAULT_EXTRA_SOURCES
+
+    # bid.cars via Scrapling: full-VIN lookup for Copart + IAAI, incl. recently sold lots
+    enable_bidcars: bool = True
+    bidcars_timeout_s: float = 30.0
 
     # --- VIN decode ---
     nhtsa_timeout_s: float = 10.0
@@ -99,6 +160,20 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_from: str = ""
     alert_email_to: str = ""
+
+    @field_validator("extra_apify_sources")
+    @classmethod
+    def _extra_sources(cls, v: str) -> str:
+        try:
+            data = json.loads(v or "[]")
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"EXTRA_APIFY_SOURCES must be valid JSON: {exc}") from exc
+        if not isinstance(data, list) or not all(
+            isinstance(x, dict) and x.get("name") and x.get("actor_id") and x.get("input_template")
+            for x in data
+        ):
+            raise ValueError("EXTRA_APIFY_SOURCES: a list of {name, actor_id, input_template}")
+        return v or "[]"
 
     @field_validator("jwt_secret")
     @classmethod

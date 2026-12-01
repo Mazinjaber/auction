@@ -324,6 +324,8 @@
     const currentKeys = new Set((data.lots || []).map((l) => l.key));
     const past = (data.history || []).filter((h) => !currentKeys.has(h.key));
     const failed = (data.sources || []).filter((s) => !s.ok);
+    const exact = (data.lots || []).filter((l) => l.vin_match !== "partial");
+    const possible = (data.lots || []).filter((l) => l.vin_match === "partial");
 
     $("results").innerHTML = `
       <div class="vehicle panel">
@@ -335,8 +337,11 @@
           ${data.cached ? `<span class="pill" title="Cached at ${esc(fmtDate(data.cached_at))}">cached</span>` : ""}</div>
         ${failed.length ? `<div class="hint">Some sources failed — tap the red pill for details. Results from the others are shown.</div>` : ""}
       </div>
-      <h2>Listings (${esc((data.lots || []).length)})</h2>
-      <div class="cards">${(data.lots || []).map((l) => lotCard(l, newKeys.has(l.key))).join("") || `<div class="empty panel">No current listings found for this VIN.</div>`}</div>
+      <h2>Listings (${esc(exact.length)})</h2>
+      <div class="cards">${exact.map((l) => lotCard(l, newKeys.has(l.key))).join("") || `<div class="empty panel">No listing with this exact VIN right now.</div>`}</div>
+      ${possible.length ? `<h2>Possible matches (${possible.length})</h2>
+        <div class="hint" style="margin:-4px 0 10px">The auction hides the last 6 VIN characters, so these only match the first 11 (same model, year and factory). They could be different cars: open the listing to compare.</div>
+        <div class="cards">${possible.map((l) => lotCard(l, false)).join("")}</div>` : ""}
       ${past.length ? `<h2>Previously seen (${past.length})</h2><div class="cards">${past.map((l) => lotCard(l, false)).join("")}</div>` : ""}
     `;
   }
