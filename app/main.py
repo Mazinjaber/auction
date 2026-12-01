@@ -285,8 +285,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not fresh:
             cached = get_cached(session, vin, cfg.cache_minutes)
             if cached:  # cached answers are free: they don't count toward the daily limit
-                lots = cached.get("lots", [])
-                new = record_sightings(session, user.id, vin, [Lot.from_dict(x) for x in lots])
+                lots = [Lot.from_dict(x) for x in cached.get("lots", [])]
+                new = record_sightings(session, user.id, vin, lots)
+                record_history(session, vin, lots)
                 return {
                     **cached,
                     "history": history_for(session, user.id, vin),

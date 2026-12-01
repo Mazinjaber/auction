@@ -16,6 +16,7 @@ from app.aggregator import search_all
 from app.cache import get_cached, set_cached
 from app.db import BulkJob, User, record_sightings, utcnow
 from app.history import record_history
+from app.models import Lot
 from app.plans import log_search
 from app.vin import validate_vin
 
@@ -61,6 +62,10 @@ async def _search_one(app: FastAPI, user: User, vin: str) -> dict[str, Any]:
     with app.state.session_factory() as session:
         cached = get_cached(session, vin, cfg.cache_minutes)
     if cached:
+        with app.state.session_factory() as session:
+            lots = [Lot.from_dict(x) for x in cached.get("lots", [])]
+            record_sightings(session, user.id, vin, lots)
+            record_history(session, vin, lots)
         return _row(vin, cached.get("lots", []), cached.get("sources", []))
     res = await search_all(app.state.providers, vin, cfg.search_timeout_s)
     lots = [lot.to_dict() for lot in res.lots]

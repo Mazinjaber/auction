@@ -288,3 +288,14 @@ def test_past_sales_not_reminded(client, http_mock, hours):
     _add_sighting(client, hours, "PAST")
     app = client.app
     assert asyncio.run(send_sale_reminders(app.state.settings, app.state.session_factory)) == {}
+
+
+def test_cached_search_still_records_history(client):
+    from app.db import VehicleHistory
+
+    client.get("/api/search", params={"vin": DEMO_VIN})
+    with client.app.state.session_factory() as s:  # simulate a cache made before history existed
+        s.query(VehicleHistory).delete()
+        s.commit()
+    assert client.get("/api/search", params={"vin": DEMO_VIN}).json()["cached"] is True
+    assert client.get(f"/api/vin/{DEMO_VIN}/report").json()["appearances"] == 1
