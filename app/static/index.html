@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f1115">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="VIN Finder">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <title>Auction VIN Finder</title>
 <style>
   :root {
@@ -205,6 +212,14 @@
       <div style="margin-top:16px;font-weight:700">Alerts</div>
       <div class="hint">Where new-listing alerts and "sale soon" reminders go. Turn on as many as you like.</div>
       <div id="channels" style="margin-top:6px">
+        <div class="chan">
+          <div style="font-weight:600">🔔 This device (built-in notifications)</div>
+          <div id="devState" class="hint"></div>
+          <div class="row" style="margin-top:6px">
+            <button id="devOn" class="small primary" type="button">Turn on for this device</button>
+          </div>
+          <div id="devList" style="margin-top:6px"></div>
+        </div>
         <div class="chan">
           <div style="font-weight:600">📱 Phone push (free, via the ntfy app)</div>
           <div id="pushState" class="hint"></div>
@@ -798,6 +813,77 @@
     finally { setBusy($("resetBtn"), false); }
   });
 
+  // ---- built-in notifications (Web Push) -----------------------------------
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isStandalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  const pushSupported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  let swReg = null;
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").then((r) => { swReg = r; refreshDeviceState(); }).catch(() => {});
+  }
+  function deviceLabel() {
+    const ua = navigator.userAgent;
+    const dev = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) || isIOS ? "iPad" : /Android/.test(ua) ? "Android phone"
+      : /Mac/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows PC" : /Linux/.test(ua) ? "Linux PC" : "Device";
+    const br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "browser";
+    return `${dev} · ${br}`;
+  }
+  function b64ToBytes(b64) {
+    const pad = "=".repeat((4 - (b64.length % 4)) % 4);
+    const raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+    return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+  }
+  async function refreshDeviceState() {
+    if (!$("devState")) return;
+    if (!pushSupported) {
+      $("devState").innerHTML = isIOS && !isStandalone
+        ? "On iPhone/iPad: tap <b>Share</b> → <b>Add to Home Screen</b>, open <b>VIN Finder</b> from your home screen, then turn this on there."
+        : "This browser can't show notifications. Use Chrome, Edge, Firefox or Safari.";
+      $("devOn").hidden = true; return;
+    }
+    const sub = swReg ? await swReg.pushManager.getSubscription() : null;
+    const perm = Notification.permission;
+    $("devOn").hidden = !!sub && perm === "granted";
+    $("devState").textContent = perm === "denied"
+      ? "Notifications are blocked for this site. Allow them in your browser/phone settings, then try again."
+      : sub && perm === "granted" ? "On: this device gets every alert instantly, even when the site is closed."
+      : "Get alerts as pop-ups on this phone or computer, even when the site is closed.";
+  }
+  async function loadDevices() {
+    try {
+      const list = await api("/api/push/devices");
+      $("devList").innerHTML = list.length ? list.map((d) => `<div class="wl-item"><div>${esc(d.label || "Device")}<div class="muted">${d.last_ok_at ? "last alert: " + esc(fmtDate(d.last_ok_at)) : "added " + esc(fmtDate(d.created_at))}</div></div>
+        <button class="small" type="button" data-dev="${esc(d.id)}">Remove</button></div>`).join("") : "";
+    } catch { /* not critical */ }
+  }
+  $("devOn").addEventListener("click", async () => {
+    setBusy($("devOn"), true, "Turning on…");
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") throw new Error("Notifications weren't allowed. Allow them for this site, then try again.");
+      const reg = swReg || await navigator.serviceWorker.register("/sw.js");
+      await navigator.serviceWorker.ready;
+      const { public_key } = await api("/api/push/key");
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(public_key) });
+      const j = sub.toJSON();
+      await api("/api/push/subscribe", { method: "POST", body: JSON.stringify({ endpoint: j.endpoint, keys: j.keys, label: deviceLabel() }) });
+      showMsg($("acctMsg"), "This device is on. Tap \"Send a test alert\" to try it.", "ok");
+      await refreshDeviceState(); loadDevices();
+    } catch (e) { showMsg($("acctMsg"), e.message); }
+    finally { setBusy($("devOn"), false); }
+  });
+  $("devList").addEventListener("click", async (ev) => {
+    const b = ev.target.closest("[data-dev]"); if (!b) return;
+    try {
+      await api(`/api/push/devices/${encodeURIComponent(b.dataset.dev)}`, { method: "DELETE" });
+      const sub = swReg ? await swReg.pushManager.getSubscription() : null;
+      const left = await api("/api/push/devices");
+      if (sub && !left.length) await sub.unsubscribe();
+      await refreshDeviceState(); loadDevices();
+    } catch (e) { showMsg($("acctMsg"), e.message); }
+  });
+
   async function startApp() {
     if (new URLSearchParams(location.search).get("reset")) {
       $("authView").hidden = true; $("appView").hidden = true; $("resetView").hidden = false;
@@ -805,7 +891,7 @@
     }
     if (!storage.get(TOKEN_STORAGE) && !storage.get(KEY_STORAGE)) { showLoggedOut(); return false; }
     if (!(await loadMe())) { showLoggedOut(); return false; }
-    loadWatchlist(); loadSaved(); loadChannels(); loadLatestBulk();
+    loadWatchlist(); loadSaved(); loadChannels(); loadLatestBulk(); loadDevices(); refreshDeviceState();
     const params = new URLSearchParams(location.search);
     const billing = params.get("billing");
     if (billing === "success") showMsg($("msg"), "Thanks! Your Pro plan is active (it can take a few seconds to show).", "ok");

@@ -37,6 +37,9 @@ Guidance for Claude Code working in this repo.
     arbitrary pages, keep concurrency low. Check Render events for `oomKilled` after changes.
 19. Never pass `next_run_time=None` to APScheduler `add_job` (it means "paused"). After a
     deploy, check `GET /api/admin/jobs`: every job must have a next run time.
+20. Web push only to real push services (`features.PUSH_HOST_SUFFIXES`): the server POSTs to
+    the browser-given endpoint. Fast check uses only `Provider.fast_ok` sources ($0 when empty:
+    measured from Apify run costs). GovDeals is NOT free (~$0.015/run), keep it out.
 
 ## Layout
 - `app/main.py` app factory `create_app(settings)`, lifespan, middleware, routes
@@ -50,6 +53,8 @@ Guidance for Claude Code working in this repo.
 - `app/features.py` routes: VIN report, cost estimate, bulk jobs, alert channels, Telegram webhook
 - `app/history.py` shared VIN history · `app/costs.py` fee tiers + state-to-state transport
 - `app/bulk.py` background bulk jobs + CSV · `app/notify.py` all channels · `app/reminders.py`
+- `app/webpush.py` built-in notifications (VAPID keys in `app_kv`, devices in `push_subscriptions`)
+  + `app/static/sw.js` (service worker) and `manifest.webmanifest` (iPhone home-screen app)
 - `app/indexer.py` our own VIN index: Public Surplus crawler (Scrapling) + `IndexProvider`
 - `app/providers/websweep.py` web-wide VIN search (Firecrawl/Brave discovery + Scrapling verify)
 - `app/providers/bidcars.py` bid.cars via Scrapling (VIN lookup + `full_vin_for` verifier)
@@ -81,7 +86,9 @@ Guidance for Claude Code working in this repo.
   `/api/admin/jobs` (background jobs + next run).
 - Keep-awake: UptimeRobot pings `/ping` every 5 minutes.
 - Region: `ALLOWED_STATES=TX` (Texas only). Web search on (`WEB_SEARCH_API_KEY`, Firecrawl).
-- Watchlist check every 3 hours (`WATCH_INTERVAL_MINUTES=180` on Render).
+- Watchlist: full check every 3 hours (`WATCH_INTERVAL_MINUTES=180`), fast check every 10 min
+  (`FAST_CHECK_MINUTES`, free sources). Public Surplus crawl every 2 hours (env 120).
+- Built-in notifications (Web Push) for phone + laptop; ntfy push also available.
 - Demo source off in production (`ENABLE_MOCK_PROVIDER=false`). Phone push alerts are urgent.
 - SMS: code ready (Twilio, Pro/admin only); waiting on the owner's Twilio toll-free number +
   verification and `TWILIO_*` env vars on Render.

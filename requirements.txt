@@ -10,6 +10,7 @@ httpx>=0.27
 apscheduler>=3.10,<4
 argon2-cffi>=23.1
 pyjwt>=2.8
+pywebpush>=2.0
 sentry-sdk[fastapi]>=2.0
 # Scraping (bid.cars). Pinned: same release as the copy reviewed on 2026-12-01.
 scrapling[fetchers]==0.5.2

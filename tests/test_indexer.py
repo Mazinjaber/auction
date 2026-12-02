@@ -154,5 +154,5 @@ def test_admin_jobs_view(tmp_path, make_client, settings):
     c2 = make_client(settings.model_copy(update=upd))
     body = c2.get("/api/admin/jobs", headers={"X-API-Key": "admin-key-for-tests"}).json()
     assert body["scheduler"] == "running"
-    assert set(body["jobs"]) == {"watchlist", "saved_searches", "sale_reminders"}
+    assert set(body["jobs"]) == {"watchlist", "watchlist_fast", "saved_searches", "sale_reminders"}
     assert all(body["jobs"].values())

@@ -179,13 +179,13 @@ def test_ntfy_push_and_test_alert(client, http_mock):
     assert client.post("/api/me/test-alert").status_code == 400  # nothing set up yet
     topic = client.post("/api/me/ntfy").json()["topic"]
     assert topic.startswith("avf-") and len(topic) > 20
-    push = http_mock.post(f"{NTFY}/{topic}").mock(return_value=httpx.Response(200))
+    push = http_mock.post(NTFY).mock(return_value=httpx.Response(200))
     client.patch("/api/me", json={"alert_webhook_url": WEBHOOK})
     r = client.post("/api/me/test-alert")
     assert r.json()["channels"] == {"webhook": True, "push": True}
-    assert push.calls.last.request.headers["Title"].startswith("New auction listing")
-    assert push.calls.last.request.headers["Priority"] == "urgent"
-    assert "rotating_light" in push.calls.last.request.headers["Tags"]
+    sent = json.loads(push.calls.last.request.content)
+    assert sent["topic"] == topic and sent["title"].startswith("New auction listing")
+    assert sent["priority"] == 5 and "rotating_light" in sent["tags"]  # urgent
     assert client.delete("/api/me/ntfy").status_code == 204
 
 
@@ -248,8 +248,8 @@ def _add_sighting(client, sale_in_hours, lot_id="R1", match="exact"):
 
 
 def test_sale_reminders_sent_once(client, http_mock):
-    topic = client.post("/api/me/ntfy").json()["topic"]
-    push = http_mock.post(f"{NTFY}/{topic}").mock(return_value=httpx.Response(200))
+    client.post("/api/me/ntfy")
+    push = http_mock.post(NTFY).mock(return_value=httpx.Response(200))
     client.post("/api/watchlist", json={"vin": DEMO_VIN})
     _add_sighting(client, 3, "SOON")
     _add_sighting(client, 72, "LATER")  # outside the 24h window
@@ -261,15 +261,16 @@ def test_sale_reminders_sent_once(client, http_mock):
 
     first = asyncio.run(run())
     assert list(first.values()) == [1] and push.call_count == 1
-    assert "sells within 24 hours" in push.calls.last.request.headers["Title"]
+    title = json.loads(push.calls.last.request.content)["title"]
+    assert "sells within 24 hours" in title and title.startswith("⏰")  # emoji survives
     assert asyncio.run(run()) == {} and push.call_count == 1  # not sent twice
     with app.state.session_factory() as s:
         assert [r.lot_id for r in s.scalars(select(SaleReminder))] == ["SOON"]
 
 
 def test_sale_reminders_respect_opt_out_and_watchlist(client, http_mock):
-    topic = client.post("/api/me/ntfy").json()["topic"]
-    http_mock.post(f"{NTFY}/{topic}").mock(return_value=httpx.Response(200))
+    client.post("/api/me/ntfy")
+    http_mock.post(NTFY).mock(return_value=httpx.Response(200))
     _add_sighting(client, 3, "NOTWATCHED")  # not on the watchlist: no reminder
     app = client.app
     run = send_sale_reminders(app.state.settings, app.state.session_factory)
@@ -284,8 +285,8 @@ def test_sale_reminders_respect_opt_out_and_watchlist(client, http_mock):
 
 @pytest.mark.parametrize("hours", [-1, 0])
 def test_past_sales_not_reminded(client, http_mock, hours):
-    topic = client.post("/api/me/ntfy").json()["topic"]
-    http_mock.post(f"{NTFY}/{topic}").mock(return_value=httpx.Response(200))
+    client.post("/api/me/ntfy")
+    http_mock.post(NTFY).mock(return_value=httpx.Response(200))
     client.post("/api/watchlist", json={"vin": DEMO_VIN})
     _add_sighting(client, hours, "PAST")
     app = client.app

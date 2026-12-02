@@ -161,6 +161,7 @@ class IndexProvider(Provider):
     """Searches our own crawled index (free and instant)."""
 
     supports_keywords = False
+    fast_ok = True  # reads our own database
 
     def __init__(self, name: str) -> None:
         self.name = name

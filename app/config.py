@@ -60,6 +60,7 @@ DEFAULT_EXTRA_SOURCES = json.dumps(
             "actor_id": "recordsdata/manheim-scraper",
             "enabled": True,
             "input_template": {"mode": "urls", "vins": ["{vin}"], "maxItems": 3},
+            "fast": True,  # measured $0 per run when the VIN isn't listed: safe for fast checks
         },
         {
             "name": "govdeals",
@@ -201,6 +202,11 @@ class Settings(BaseSettings):
     twilio_from_number: str = ""  # E.164, e.g. +15551234567
     ntfy_base_url: str = "https://ntfy.sh"
     ntfy_priority: str = "urgent"  # min | low | default | high | urgent
+    # Built-in notifications (Web Push). Keys are created automatically and kept in the
+    # database; set these only to bring your own key pair.
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    vapid_subject: str = ""  # contact for push services, e.g. mailto:you@example.com
     reminder_hours: int = 24  # remind when a watched car's sale is this close
     reminder_interval_minutes: int = 30
 
@@ -209,6 +215,9 @@ class Settings(BaseSettings):
 
     # --- Watcher + alerts ---
     watch_interval_minutes: int = 60
+    # Fast check: every N minutes, watched VINs are checked on the sources that cost nothing
+    # when there's no new listing (bid.cars, Public Surplus, Manheim, GovDeals). 0 = off.
+    fast_check_minutes: int = 10
     saved_search_interval_minutes: int = 360
     alert_webhook_url: str = ""
     smtp_host: str = ""

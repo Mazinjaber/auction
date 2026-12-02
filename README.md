@@ -110,6 +110,13 @@ Only real scraper runs count toward the daily limit. Repeat searches served from
   (Texas yards/metros) or between US states (`TRANSPORT_*` rates; same city = minimum tow) + other fees + tax + export shipping. Every number is editable.
 - **Bulk VIN search (Pro):** paste up to `BULK_MAX_VINS_PRO` VINs; runs in the background
   (`BULK_CONCURRENCY` at a time), uses the cache, results table + CSV download.
+- **Built-in notifications (Web Push):** pop-ups on your phone and laptop straight from the
+  site, even when it's closed; every device you turn on gets every alert. iPhone/iPad: Add to
+  Home Screen first (Apple allows web push only for home-screen apps, iOS 16.4+). Push keys
+  are created automatically and kept in the database.
+- **Fast check:** every `FAST_CHECK_MINUTES` (10) watched VINs are also checked on the sources
+  that cost $0 when nothing is new (bid.cars = Copart + IAAI, Public Surplus, Manheim), so new
+  listings alert within minutes; the full check (all sources) runs every `WATCH_INTERVAL_MINUTES`.
 - **Alerts:** Discord/Slack webhook, email, **phone push via ntfy** (free app, no account),
   **Telegram**, **SMS via Twilio** (Pro). Plus a **"sale within 24 hours" reminder** for
   confirmed lots of watched VINs (each lot reminded once).

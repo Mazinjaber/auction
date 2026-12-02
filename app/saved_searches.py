@@ -111,7 +111,10 @@ async def run_saved_searches(
                 user = session.get(User, ss.user_id)
                 session.commit()
                 if new and not first_run and user:
-                    await notify_user(settings, user, f"saved search '{query}'", new, client)
+                    await notify_user(
+                        settings, user, f"saved search '{query}'", new, client,
+                        session_factory=session_factory,
+                    )  # fmt: skip
                 out[ss_id] = {
                     "query": query,
                     "matches": [lot.to_dict() for lot in matches],

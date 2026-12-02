@@ -15,6 +15,9 @@ class Provider(ABC):
     name: str
     supports_keywords: bool = True  # False = skipped by saved-search (keyword) runs
     max_seconds: float | None = None  # this source's own time limit (None = search default)
+    # True = costs nothing when there's no new listing, so it can run in the frequent
+    # "fast check" of watched VINs (measured: bid.cars, Public Surplus index, Manheim).
+    fast_ok: bool = False
 
     @abstractmethod
     async def search(self, vin: str) -> list[Lot]:

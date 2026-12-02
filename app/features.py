@@ -17,7 +17,7 @@ from app.auth import current_user, get_app_settings, get_session
 from app.bulk import parse_vins, rows_to_csv, run_bulk_job
 from app.config import Settings
 from app.costs import CITY_COORDS, STATE_CENTERS, estimate
-from app.db import BulkJob, IndexedListing, User
+from app.db import BulkJob, IndexedListing, PushSubscription, User
 from app.history import build_report
 from app.models import Lot
 from app.notify import E164, notify_user, sms_allowed
@@ -283,10 +283,112 @@ async def test_alert(
         model="ACCORD", damage="FRONT END", location="TX - HOUSTON",
         url=cfg.public_base_url, current_bid=1250.0,
     )  # fmt: skip
-    results = await notify_user(cfg, user, "test alert", [sample], request.app.state.http)
+    results = await notify_user(
+        cfg, user, "test alert", [sample], request.app.state.http,
+        session_factory=request.app.state.session_factory,
+    )  # fmt: skip
     if not results:
         raise HTTPException(status_code=400, detail="No alert channel is set up yet.")
     return {"channels": results}
+
+
+# --- built-in notifications (Web Push) ----------------------------------------------
+
+# The server POSTs to the endpoint the browser gives us, so only real push services are
+# accepted (stops anyone pointing the server at other hosts).
+PUSH_HOST_SUFFIXES = (
+    "fcm.googleapis.com", "android.googleapis.com", "push.apple.com",
+    "push.services.mozilla.com", "notify.windows.com",
+)  # fmt: skip
+
+
+class PushKeys(BaseModel):
+    p256dh: str = Field(min_length=20, max_length=200)
+    auth: str = Field(min_length=8, max_length=100)
+
+
+class PushSubscribeIn(BaseModel):
+    endpoint: str = Field(min_length=20, max_length=1000)
+    keys: PushKeys
+    label: str | None = Field(default=None, max_length=120)
+
+
+class PushUnsubscribeIn(BaseModel):
+    endpoint: str = Field(max_length=1000)
+
+
+def _check_push_endpoint(endpoint: str) -> None:
+    from urllib.parse import urlparse
+
+    p = urlparse(endpoint)
+    host = (p.hostname or "").lower()
+    ok = p.scheme == "https" and any(
+        host == s or host.endswith("." + s) for s in PUSH_HOST_SUFFIXES
+    )
+    if not ok:
+        raise HTTPException(status_code=422, detail="Not a recognized browser push service.")
+
+
+@router.get("/push/key")
+def push_public_key(
+    user: User = Depends(current_user),
+    session: Session = Depends(get_session),
+    cfg: Settings = Depends(get_app_settings),
+) -> dict[str, str]:
+    from app.webpush import vapid_keys
+
+    return {"public_key": vapid_keys(session, cfg)[1]}
+
+
+@router.post("/push/subscribe", status_code=201)
+def push_subscribe(
+    body: PushSubscribeIn,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_session),
+) -> dict[str, Any]:
+    _check_push_endpoint(body.endpoint)
+    row = session.scalar(select(PushSubscription).where(PushSubscription.endpoint == body.endpoint))
+    if row is None:
+        row = PushSubscription(endpoint=body.endpoint, user_id=user.id, p256dh="", auth="")
+        session.add(row)
+    row.user_id = user.id  # a device that logs into another account moves with it
+    row.p256dh, row.auth = body.keys.p256dh, body.keys.auth
+    row.label = (body.label or "").strip()[:120] or None
+    session.commit()
+    return row.to_dict()
+
+
+@router.delete("/push/subscribe", status_code=204)
+def push_unsubscribe(
+    body: PushUnsubscribeIn,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_session),
+):
+    mine = (PushSubscription.endpoint == body.endpoint, PushSubscription.user_id == user.id)
+    row = session.scalar(select(PushSubscription).where(*mine))
+    if row:
+        session.delete(row)
+        session.commit()
+
+
+@router.get("/push/devices")
+def push_devices(
+    user: User = Depends(current_user), session: Session = Depends(get_session)
+) -> list[dict[str, Any]]:
+    rows = session.scalars(select(PushSubscription).where(PushSubscription.user_id == user.id)
+                           .order_by(PushSubscription.created_at))  # fmt: skip
+    return [r.to_dict() for r in rows]
+
+
+@router.delete("/push/devices/{device_id}", status_code=204)
+def push_device_remove(
+    device_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)
+):
+    row = session.get(PushSubscription, device_id)
+    if row is None or row.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Device not found.")
+    session.delete(row)
+    session.commit()
 
 
 class TelegramUpdate(BaseModel):

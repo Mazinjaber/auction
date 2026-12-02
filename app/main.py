@@ -161,6 +161,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 args=[app],
                 **job_kwargs("watchlist"),
             )
+            if settings.fast_check_minutes > 0:
+                scheduler.add_job(
+                    _scheduled_fast_watch,
+                    "interval",
+                    minutes=settings.fast_check_minutes,
+                    args=[app],
+                    **job_kwargs("watchlist_fast"),
+                )
             scheduler.add_job(
                 _scheduled_saved_job,
                 "interval",
@@ -252,6 +260,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """Liveness only (no database). Use this for keep-awake pings and platform health checks
         so a sleeping serverless database (e.g. Neon) isn't woken every few seconds."""
         return {"ok": True}
+
+    @app.get("/sw.js", include_in_schema=False)
+    async def service_worker() -> FileResponse:
+        # Served from the site root so it can show notifications for the whole site.
+        return FileResponse(
+            STATIC_DIR / "sw.js",
+            media_type="application/javascript",
+            headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"},
+        )
+
+    @app.get("/manifest.webmanifest", include_in_schema=False)
+    async def manifest() -> FileResponse:
+        return FileResponse(STATIC_DIR / "manifest.webmanifest",
+                            media_type="application/manifest+json")  # fmt: skip
+
+    @app.get("/icons/{name}", include_in_schema=False)
+    async def icon(name: str) -> FileResponse:
+        if name not in ("icon-192.png", "icon-512.png", "apple-touch-icon.png"):
+            raise HTTPException(status_code=404)
+        return FileResponse(STATIC_DIR / "icons" / name, media_type="image/png",
+                            headers={"Cache-Control": "public, max-age=86400"})  # fmt: skip
 
     @app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
     async def index() -> FileResponse:
@@ -567,6 +596,20 @@ async def _scheduled_reminders(app: FastAPI) -> None:
     with single_instance(app.state.engine, "sale_reminders") as got:
         if got:
             await send_sale_reminders(app.state.settings, app.state.session_factory, app.state.http)
+
+
+async def _scheduled_fast_watch(app: FastAPI) -> None:
+    """Every few minutes: watched VINs on the free sources only (new listings show up fast)."""
+    fast = [p for p in app.state.providers if p.fast_ok]
+    if not fast or app.state.watch_lock.locked():
+        return  # nothing free to check, or the full check is running right now
+    with single_instance(app.state.engine, "watchlist_fast") as got:
+        if not got:
+            return
+        async with app.state.watch_lock:
+            await check_watchlist(
+                app.state.settings, fast, app.state.session_factory, app.state.http
+            )
 
 
 async def _scheduled_saved_job(app: FastAPI) -> None:

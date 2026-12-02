@@ -62,7 +62,8 @@ async def send_sale_reminders(
             f"sale within {hours}h",
             lots,
             client,
-            title=f"Watched car sells within {hours} hours",
+            title=f"⏰ Watched car sells within {hours} hours",
+            session_factory=session_factory,
         )
         if not any(results.values()):
             log.info("no channel delivered the reminder for user %s; will retry", user_id)

@@ -235,6 +235,39 @@ class IndexedListing(Base):
     last_seen: Mapped[datetime] = mapped_column(default=utcnow)
 
 
+class PushSubscription(Base):
+    """A browser/device that receives built-in (Web Push) notifications for a user."""
+
+    __tablename__ = "push_subscriptions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = _user_fk()
+    endpoint: Mapped[str] = mapped_column(Text, unique=True)
+    p256dh: Mapped[str] = mapped_column(String(200))
+    auth: Mapped[str] = mapped_column(String(100))
+    label: Mapped[str | None] = mapped_column(String(120), default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    last_ok_at: Mapped[datetime | None] = mapped_column(default=None)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "label": self.label,
+            "created_at": iso(self.created_at),
+            "last_ok_at": iso(self.last_ok_at),
+        }
+
+
+class AppKV(Base):
+    """Small app-wide values the app creates for itself (e.g. its Web Push keys)."""
+
+    __tablename__ = "app_kv"
+
+    key: Mapped[str] = mapped_column(String(100), primary_key=True)
+    value: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
 class BulkJob(Base):
     """A bulk VIN search running in the background."""
 

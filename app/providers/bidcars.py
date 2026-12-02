@@ -129,6 +129,7 @@ def parse_bidcars_lot(html: str, url: str) -> Lot | None:
 class BidCarsProvider(Provider):
     name = "bidcars"
     supports_keywords = False  # VIN lookup only
+    fast_ok = True  # free (our own scraping)
 
     def __init__(self, timeout_s: float = 30.0, attempts: int = 3, fetch: Fetch | None = None):
         self.timeout_s = timeout_s

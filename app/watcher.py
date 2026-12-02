@@ -77,7 +77,10 @@ async def check_watchlist(
                 note = ("Also " + " and ".join(extras) + ". Open the app to check them."
                         if extras else None)  # fmt: skip
                 if exact and user:
-                    await notify_user(settings, user, vin, exact, client, note=note)
+                    await notify_user(
+                        settings, user, vin, exact, client, note=note,
+                        session_factory=session_factory,
+                    )  # fmt: skip
                 results[vin] = max(results[vin], len(exact))  # real listings only
             except Exception:
                 log.exception("watch update failed for %s / user %s", vin, uid)

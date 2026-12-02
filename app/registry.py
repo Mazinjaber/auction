@@ -81,6 +81,7 @@ def build_providers(settings: Settings) -> list[Provider]:
                     keyword_template=keyword_template,
                 )
             )
+            providers[-1].fast_ok = bool(spec.get("fast"))
     if settings.enable_bidcars:
         providers.append(BidCarsProvider(timeout_s=settings.bidcars_timeout_s))
     if settings.enable_publicsurplus:

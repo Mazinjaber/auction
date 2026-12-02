@@ -18,6 +18,7 @@ from app.db import User
 from app.models import Lot
 
 log = logging.getLogger(__name__)
+NTFY_PRIORITIES = {"min": 1, "low": 2, "default": 3, "high": 4, "urgent": 5, "max": 5}
 E164 = re.compile(r"^\+[1-9]\d{7,14}$")
 
 
@@ -45,16 +46,18 @@ async def send_telegram(settings: Settings, chat_id: str, text: str, client: htt
 async def send_ntfy(
     settings: Settings, topic: str, title: str, text: str, client: httpx.AsyncClient
 ):
+    # JSON publishing (not headers) so titles can hold emoji/any language: HTTP headers
+    # are ASCII-only. "urgent" = priority 5: louder, long vibration, pop-up; on Android it
+    # can break through Do Not Disturb. Tags become emoji icons in the notification.
     resp = await client.post(
-        f"{settings.ntfy_base_url.rstrip('/')}/{topic}",
-        content=text[:4000].encode(),
-        # "urgent" (ntfy priority 5): louder, longer vibration, pop-up; on Android it can
-        # break through Do Not Disturb. Tags become emoji icons in the notification.
-        headers={
-            "Title": title[:200],
-            "Tags": "rotating_light,car",
-            "Priority": settings.ntfy_priority,
-        },  # fmt: skip
+        settings.ntfy_base_url.rstrip("/"),
+        json={
+            "topic": topic,
+            "title": title[:200],
+            "message": text[:4000],
+            "priority": NTFY_PRIORITIES.get(settings.ntfy_priority.lower(), 5),
+            "tags": ["rotating_light", "car"],
+        },
         timeout=15,
     )
     resp.raise_for_status()
@@ -75,6 +78,19 @@ def sms_allowed(settings: Settings, user: User) -> bool:
     return configured and bool(user.phone) and (user.plan == "pro" or user.is_admin)
 
 
+def _push_title_body(label: str, lots: list[Lot], title: str | None) -> tuple[str, str]:
+    first = lots[0]
+    ymm = " ".join(str(x) for x in (first.year, first.make, first.model) if x) or "Vehicle"
+    head = title or f"🚨 New listing: {ymm}"
+    bits = [f"{first.source.upper()} lot {first.lot_id}", first.location or ""]
+    if first.sale_date:
+        bits.append("sale " + first.sale_date[:10])
+    if first.current_bid:
+        bits.append(f"bid ${first.current_bid:,.0f}")
+    more = f" (+{len(lots) - 1} more)" if len(lots) > 1 else ""
+    return head, " · ".join(b for b in bits if b) + more + f"\n{label}"
+
+
 async def notify_user(
     settings: Settings,
     user: User,
@@ -83,6 +99,7 @@ async def notify_user(
     client: httpx.AsyncClient | None = None,
     note: str | None = None,
     title: str | None = None,
+    session_factory: object | None = None,
 ) -> dict[str, bool]:
     """Alert one user on all their channels. Returns {channel: delivered}."""
     if not lots:
@@ -98,6 +115,7 @@ async def notify_user(
         note=note,
     )
     text = format_alert(label, lots, note)
+    given_title = title  # device pop-ups lead with the vehicle unless a title was given
     title = title or f"New auction listing: {label}"
     own = client is None
     client = client or httpx.AsyncClient(timeout=20)
@@ -108,6 +126,21 @@ async def notify_user(
         jobs.append(("push", send_ntfy(settings, user.ntfy_topic, title, text, client)))
     if sms_allowed(settings, user):
         jobs.append(("sms", send_sms(settings, user.phone, short_text(label, lots), client)))
+    if session_factory is not None:  # built-in notifications on every device the user turned on
+        from app.webpush import send_web_push
+
+        push_title, push_body = _push_title_body(label, lots, given_title)
+        vin_like = len(label) == 17 and " " not in label
+        open_url = (f"{settings.public_base_url.rstrip('/')}/?vin={label}" if vin_like
+                    else lots[0].url or settings.public_base_url)  # fmt: skip
+        try:
+            ok = await send_web_push(session_factory, settings, user, push_title, push_body,
+                                     open_url, tag=label)  # fmt: skip
+            if ok is not None:
+                results["device"] = ok
+        except Exception as exc:  # noqa: BLE001
+            log.error("device push failed for user %s: %s", user.id, type(exc).__name__)
+            results["device"] = False
     try:
         for channel, job in jobs:
             try:
