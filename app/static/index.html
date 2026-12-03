@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f1115">
+<meta name="theme-color" content="#0b0d12">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" href="/icons/icon-192.png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
@@ -14,110 +14,227 @@
 <title>Auction VIN Finder</title>
 <style>
   :root {
-    --bg: #0f1115; --panel: #171a21; --panel-2: #1e222b; --border: #2a2f3a;
-    --text: #e8eaef; --muted: #9aa3b2; --accent: #4f8cff; --accent-2: #3a73e0;
-    --ok: #2fb67c; --ok-bg: rgba(47,182,124,.14); --bad: #ef5b5b; --bad-bg: rgba(239,91,91,.14);
-    --warn: #f0b429; --warn-bg: rgba(240,180,41,.12); --radius: 12px;
+    --bg: #0b0d12; --panel: #12151c; --panel-2: #181c25; --panel-3: #1f2430; --border: #252b38; --border-2: #2f3644;
+    --text: #e7eaf0; --muted: #8b93a6; --faint: #6b7385; --accent: #3b82f6; --accent-2: #2563eb;
+    --ok: #22c55e; --ok-bg: rgba(34,197,94,.12); --bad: #f05252; --bad-bg: rgba(240,82,82,.12);
+    --warn: #f5a524; --warn-bg: rgba(245,165,36,.12); --info-bg: rgba(59,130,246,.12);
+    --radius: 14px; --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.18);
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--bg); color: var(--text);
-    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 760px; margin: 0 auto; padding: 16px 16px 64px; }
-  header.top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
-  h1 { font-size: 19px; margin: 0; letter-spacing: .2px; }
-  h2 { font-size: 15px; margin: 22px 0 10px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .6px; }
-  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; }
+    font: 15px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased; }
+  body { background: radial-gradient(1200px 500px at 50% -200px, rgba(59,130,246,.10), transparent 70%), var(--bg); background-attachment: fixed; }
+  a { color: var(--accent); }
+  .topbar { position: sticky; top: 0; z-index: 20; background: rgba(11,13,18,.82); backdrop-filter: saturate(160%) blur(12px);
+    -webkit-backdrop-filter: saturate(160%) blur(12px); border-bottom: 1px solid var(--border); padding-top: env(safe-area-inset-top); }
+  .topbar .inner { max-width: 1080px; margin: 0 auto; padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .brand .logo { width: 34px; height: 34px; border-radius: 9px; flex: none; display: grid; place-items: center;
+    background: linear-gradient(135deg, #3b82f6, #1d4ed8); box-shadow: 0 4px 14px rgba(37,99,235,.35); }
+  .brand h1 { font-size: 16px; margin: 0; font-weight: 700; letter-spacing: -.1px; white-space: nowrap; }
+  .brand .tag { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  main { max-width: 1080px; margin: 0 auto; padding: 22px 20px 72px; }
+  h2 { font-size: 12px; margin: 30px 0 12px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .9px;
+    display: flex; align-items: center; gap: 8px; }
+  h2 .count { background: var(--panel-3); color: var(--text); border-radius: 999px; padding: 1px 8px; font-size: 11px; letter-spacing: 0; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; box-shadow: var(--shadow); }
   .row { display: flex; gap: 8px; flex-wrap: wrap; }
-  input[type=text], input[type=password] {
+  input[type=text], input[type=password], input[type=email], input[type=number] {
     flex: 1 1 220px; min-width: 0; background: var(--panel-2); color: var(--text);
-    border: 1px solid var(--border); border-radius: 10px; padding: 12px; font-size: 16px;
+    border: 1px solid var(--border-2); border-radius: 10px; padding: 12px 14px; font-size: 16px; transition: border-color .15s, box-shadow .15s;
   }
-  #vin { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 1.5px; text-transform: uppercase; }
-  input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
-  button { border: 0; border-radius: 10px; padding: 12px 16px; font-size: 15px; font-weight: 600; cursor: pointer;
-    background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  button.primary:hover { background: var(--accent-2); }
+  input::placeholder, textarea::placeholder { color: var(--faint); }
+  #vin { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 2px; text-transform: uppercase; font-size: 18px; padding: 14px 16px; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(59,130,246,.25); }
+  button, .btn { border-radius: 10px; padding: 11px 16px; font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit;
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--border-2); transition: background .15s, border-color .15s;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; line-height: 1.2; }
+  button:hover, .btn:hover { background: var(--panel-3); border-color: #3a4254; }
+  button.primary, .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover, .btn.primary:hover { background: var(--accent-2); border-color: var(--accent-2); }
   button:disabled { opacity: .55; cursor: progress; }
-  button.small { padding: 6px 10px; font-size: 13px; }
-  .hint { color: var(--muted); font-size: 13px; margin-top: 8px; }
-  .msg { margin-top: 12px; padding: 10px 12px; border-radius: 10px; font-size: 14px; }
-  .msg.warn { background: var(--warn-bg); color: var(--warn); }
-  .msg.err { background: var(--bad-bg); color: var(--bad); }
-  .msg.ok { background: var(--ok-bg); color: var(--ok); }
-  .vehicle { margin-top: 16px; }
-  .vehicle .title { font-size: 20px; font-weight: 700; }
-  .vehicle .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  button.small, .btn.small { padding: 7px 12px; font-size: 13px; border-radius: 8px; }
+  .hint { color: var(--muted); font-size: 13px; margin-top: 10px; }
+  .msg { margin-top: 12px; padding: 10px 14px; border-radius: 10px; font-size: 14px; border: 1px solid transparent; }
+  .msg.warn { background: var(--warn-bg); color: var(--warn); border-color: rgba(245,165,36,.25); }
+  .msg.err { background: var(--bad-bg); color: var(--bad); border-color: rgba(240,82,82,.25); }
+  .msg.ok { background: var(--ok-bg); color: var(--ok); border-color: rgba(34,197,94,.25); }
+  .search-panel .label { font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
+  .search-panel #vin { flex: 1 1 320px; }
   .pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-  .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px;
-    font-size: 12px; font-weight: 600; background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); }
+  .pill { white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px;
+    font-size: 12px; font-weight: 600; background: var(--panel-2); border: 1px solid var(--border-2); color: var(--muted); }
   .pill.ok { background: var(--ok-bg); border-color: transparent; color: var(--ok); }
   .pill.bad { background: var(--bad-bg); border-color: transparent; color: var(--bad); cursor: help; }
   .pill.src { color: var(--text); text-transform: uppercase; }
   .pill.new { background: var(--accent); color: #fff; border-color: transparent; }
-  .cards { display: grid; gap: 12px; }
-  .card { display: grid; grid-template-columns: 120px 1fr; gap: 12px; background: var(--panel);
-    border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; }
-  .card img, .card .noimg { width: 120px; height: 90px; object-fit: cover; border-radius: 8px; background: var(--panel-2); }
-  .card .noimg { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 12px; }
-  .card .name { font-weight: 700; font-size: 16px; }
-  .card dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 8px 0; font-size: 13px; }
-  .card dt { color: var(--muted); }
-  .card dd { margin: 0; overflow-wrap: anywhere; }
-  .card a.open { display: inline-block; margin-top: 4px; color: var(--accent); font-weight: 600; text-decoration: none; }
-  .empty { color: var(--muted); text-align: center; padding: 18px; }
+  .pill.warn { background: var(--warn-bg); border-color: transparent; color: var(--warn); }
+
+  /* vehicle summary ("dashboard") */
+  .vehicle { margin-top: 20px; padding: 0; overflow: hidden; }
+  .vehicle .head { padding: 20px 22px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: flex-start;
+    background: linear-gradient(180deg, rgba(59,130,246,.07), transparent); border-bottom: 1px solid var(--border); }
+  .vehicle .eyebrow { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .8px; }
+  .vehicle .title { font-size: 24px; font-weight: 750; letter-spacing: -.3px; margin-top: 2px; }
+  .vehicle .vinline { display: flex; align-items: center; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+  .vehicle .vinline .mono { font-size: 14px; letter-spacing: 1.5px; color: var(--text); background: var(--panel-2); border: 1px solid var(--border-2); padding: 3px 8px; border-radius: 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .chip { font-size: 12px; padding: 3px 9px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--border); }
+  .kpi { padding: 16px 22px; border-left: 1px solid var(--border); min-width: 0; }
+  .kpi:first-child { border-left: 0; }
+  .kpi .k { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .kpi .v { font-size: 22px; font-weight: 750; letter-spacing: -.3px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kpi .s { font-size: 12px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vehicle .section { padding: 16px 22px; }
+  .vehicle .section + .section { border-top: 1px solid var(--border); }
+  .sec-title { font-size: 13px; font-weight: 700; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .sec-title .muted { font-weight: 500; }
+  .srcgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+  .src { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--border); font-size: 13px; min-width: 0; }
+  .src .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--ok); box-shadow: 0 0 0 3px var(--ok-bg); }
+  .src.bad .dot { background: var(--bad); box-shadow: 0 0 0 3px var(--bad-bg); }
+  .src.bad { cursor: help; }
+  .src .nm { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .src .ct { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .src.hit { border-color: rgba(34,197,94,.35); }
+  .src.hit .ct { color: var(--ok); font-weight: 700; }
+
+  /* auction badge + sale status */
+  .ab { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; letter-spacing: .3px; padding: 3px 9px;
+    border-radius: 6px; color: #fff; background: var(--c, #475569); white-space: nowrap; }
+  .ab.lg { font-size: 13px; padding: 5px 11px; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+  .ss { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; white-space: nowrap;
+    background: var(--panel-3); color: var(--muted); }
+  .ss.soon { background: var(--bad-bg); color: var(--bad); }
+  .ss.near { background: var(--warn-bg); color: var(--warn); }
+  .ss.later { background: var(--info-bg); color: #7fb0ff; }
+  .ss.ended { background: var(--panel-3); color: var(--faint); }
+  .media .ss { position: absolute; top: 10px; right: 10px; backdrop-filter: blur(6px); background: rgba(11,13,18,.75); }
+  .media .ss.soon { color: #ff8a8a; } .media .ss.near { color: #ffc25c; } .media .ss.later { color: #9cc2ff; }
+
+  /* listing cards */
+  .cards { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+  .lot { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+    display: flex; flex-direction: column; box-shadow: var(--shadow); transition: border-color .15s, transform .15s; }
+  .lot:hover { border-color: var(--border-2); }
+  .lot.is-new { border-color: rgba(59,130,246,.6); }
+  .media { position: relative; aspect-ratio: 16 / 9; background: linear-gradient(135deg, #1a1f2a, #12151c); }
+  .media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .media .noimg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--faint); font-size: 12px; text-align: center; }
+  .media .noimg svg { display: block; margin: 0 auto 4px; opacity: .55; }
+  .media.no-photo { aspect-ratio: auto; height: 92px; }
+  .media.no-photo .noimg { place-items: end center; padding-bottom: 10px; }
+  .media.no-photo .noimg svg { width: 26px; height: 26px; margin-bottom: 0; }
+  .media.no-photo .flags { left: auto; right: 10px; }
+  .media .ab { position: absolute; top: 10px; left: 10px; }
+  .media .flags { position: absolute; left: 10px; bottom: 10px; display: flex; gap: 6px; }
+  .lot .body { padding: 14px 16px 12px; display: grid; gap: 12px; flex: 1; align-content: start; }
+  .lot .ttl { font-size: 16px; font-weight: 700; line-height: 1.3; }
+  .lot .where { font-size: 13px; color: var(--muted); margin-top: 3px; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  .lot .where b { color: var(--text); font-weight: 600; }
+  .price { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px 12px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; }
+  .price .lbl { font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .5px; }
+  .price .val { font-size: 19px; font-weight: 750; letter-spacing: -.2px; }
+  .price .val.dim { color: var(--faint); font-weight: 600; }
+  .specs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; font-size: 13px; margin: 0; }
+  .specs div { min-width: 0; }
+  .specs dt { color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; }
+  .specs dd { margin: 1px 0 0; overflow-wrap: anywhere; }
+  .specs .full { grid-column: 1 / -1; }
+  .lot .actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); background: rgba(255,255,255,.01); }
+  .lot .actions .btn.primary { flex: 1 1 auto; }
+  .lot .est-box:empty { display: none; }
+  .lot .est-box { padding: 0 16px 14px; }
+  .empty { color: var(--muted); text-align: center; padding: 22px; }
+  .loading { display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .loading .spinner { border-color: rgba(139,147,166,.35); border-top-color: var(--accent); width: 18px; height: 18px; }
+
   details.panel summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; justify-content: space-between; align-items: center; }
   details.panel summary::-webkit-details-marker { display: none; }
-  details.panel summary::after { content: "▾"; color: var(--muted); }
-  details[open].panel summary::after { content: "▴"; }
-  .wl-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border); }
+  details.panel summary::after { content: ""; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted);
+    transform: rotate(45deg); margin: 0 4px 4px 0; transition: transform .2s; flex: none; }
+  details[open].panel summary::after { transform: rotate(-135deg); margin-bottom: -4px; }
+  .wl-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 0; border-top: 1px solid var(--border); }
   .wl-item:first-child { border-top: 0; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   .wl-vin { cursor: pointer; color: var(--accent); }
   .muted { color: var(--muted); font-size: 12px; }
   .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,.35);
-    border-top-color: #fff; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
+    border-top-color: #fff; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  .stack { display: grid; gap: 8px; }
-  .tblwrap { overflow-x: auto; margin-top: 8px; }
-  table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 520px; }
-  table.tbl th, table.tbl td { text-align: left; padding: 7px 8px; border-top: 1px solid var(--border); vertical-align: top; }
-  table.tbl th { color: var(--muted); font-weight: 600; border-top: 0; }
-  table.tbl a { color: var(--accent); }
-  .est { margin-top: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-2); }
+  .stack { display: grid; gap: 10px; }
+  .tblwrap { overflow-x: auto; margin-top: 8px; border: 1px solid var(--border); border-radius: 10px; }
+  table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 620px; }
+  table.tbl th, table.tbl td { text-align: left; padding: 10px 12px; border-top: 1px solid var(--border); vertical-align: middle; }
+  table.tbl th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; border-top: 0; background: var(--panel-2); }
+  table.tbl tbody tr:hover { background: rgba(255,255,255,.02); }
+  table.tbl a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  table.tbl .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .est { margin-top: 4px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-2); }
   .est .grid2 label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
-  .est select, .est input, textarea { width: 100%; min-width: 0; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 9px; font-size: 15px; }
+  .est select, .est input, textarea { width: 100%; min-width: 0; background: var(--bg); color: var(--text); border: 1px solid var(--border-2); border-radius: 8px; padding: 9px; font-size: 15px; font-family: inherit; }
   textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; min-height: 110px; resize: vertical; }
-  .total { font-size: 20px; font-weight: 700; margin-top: 8px; }
-  .kv { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; font-size: 13px; margin-top: 6px; }
+  .total { font-size: 20px; font-weight: 750; margin-top: 10px; }
+  .kv { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; font-size: 13px; margin-top: 8px; }
   .kv span:nth-child(odd) { color: var(--muted); }
-  .stat { display: inline-block; margin-right: 14px; }
-  .stat b { font-size: 17px; display: block; }
-  .chan { padding: 10px 0; border-top: 1px solid var(--border); }
+  .kv span:nth-child(even) { text-align: right; font-variant-numeric: tabular-nums; }
+  .stat { display: inline-block; margin: 0 22px 8px 0; }
+  .stat b { font-size: 18px; display: block; }
+  .chan { padding: 12px 0; border-top: 1px solid var(--border); }
   .chan:first-child { border-top: 0; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .grid2 input { min-width: 0; width: 100%; background: var(--panel-2); color: var(--text);
-    border: 1px solid var(--border); border-radius: 10px; padding: 12px; font-size: 16px; }
-  input[type=email], input[type=number] { background: var(--panel-2); color: var(--text);
-    border: 1px solid var(--border); border-radius: 10px; padding: 12px; font-size: 16px; min-width: 0; }
+  .grid2 input { width: 100%; }
   [hidden] { display: none !important; }
+  @media (max-width: 760px) {
+    .kpis { grid-template-columns: 1fr 1fr; }
+    .kpi:nth-child(3) { border-left: 0; }
+    .kpi:nth-child(n+3) { border-top: 1px solid var(--border); }
+    .vehicle .title { font-size: 20px; }
+  }
+  @media (max-width: 560px) {
+    .tblwrap:has(table.where) { border: 0; overflow: visible; }
+    table.where { min-width: 0; }
+    table.where thead { display: none; }
+    table.where, table.where tbody, table.where tr, table.where td { display: block; width: 100%; }
+    table.where tr { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; background: var(--panel-2); }
+    table.where td { border: 0; padding: 3px 0; display: flex; justify-content: space-between; gap: 12px; text-align: right; }
+    table.where td[data-k]::before { content: attr(data-k); color: var(--muted); font-size: 12px; text-align: left; font-family: Inter, ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; }
+    table.where td:first-child { justify-content: flex-start; padding-bottom: 6px; }
+    table.where td:last-child { justify-content: flex-end; }
+    table.where td br { display: none; }
+    table.where td .ss { margin-left: 6px; }
+    .srcgrid { grid-template-columns: 1fr 1fr; }
+  }
   @media (max-width: 420px) {
-    .card { grid-template-columns: 1fr; }
-    .card img { width: 100%; height: 180px; }
-    .card .noimg { width: 100%; height: 44px; }
+    main { padding: 16px 12px 64px; }
+    .topbar .inner { padding: 10px 12px; }
+    .brand .tag { display: none; }
+    .cards { grid-template-columns: 1fr; }
+    .kpi, .vehicle .head, .vehicle .section { padding-left: 16px; padding-right: 16px; }
+    .kpi .v { font-size: 18px; }
     button { flex: 1 1 auto; }
   }
 </style>
 </head>
 <body>
-<main>
-  <header class="top">
-    <h1>🔎 Auction VIN Finder</h1>
-    <div class="row" style="align-items:center;gap:6px">
+<header class="topbar">
+  <div class="inner">
+    <div class="brand">
+      <div class="logo" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></div>
+      <div style="min-width:0">
+        <h1>Auction VIN Finder</h1>
+        <div class="tag">Find any car across every auction, by VIN</div>
+      </div>
+    </div>
+    <div class="row" style="align-items:center;gap:8px;flex-wrap:nowrap">
       <span id="planBadge" class="pill" hidden></span>
       <button id="logoutBtn" class="small" type="button" hidden>Log out</button>
     </div>
-  </header>
+  </div>
+</header>
+<main>
 
   <!-- Logged-out view -->
   <section id="authView" class="panel" hidden>
@@ -147,13 +264,14 @@
 
   <!-- Logged-in view -->
   <div id="appView" hidden>
-    <section class="panel">
+    <section class="panel search-panel">
+      <div class="label">VIN lookup</div>
       <form id="searchForm" class="row" autocomplete="off">
         <input id="vin" type="text" inputmode="text" maxlength="25" placeholder="Enter 17-character VIN" aria-label="VIN" spellcheck="false" autocapitalize="characters">
         <button id="searchBtn" class="primary" type="submit">Search all</button>
         <button id="watchBtn" type="button">Watch</button>
       </form>
-      <div class="hint">Searches every enabled auction at once.<span id="demoHint" hidden> Try the demo VIN <a href="#" id="demoLink" class="mono" style="color:var(--accent)">1HGCM82633A004352</a>.</span> <span id="usageInfo"></span></div>
+      <div class="hint">Searches every connected auction at once and shows exactly which auction has the car.<span id="demoHint" hidden> Try the demo VIN <a href="#" id="demoLink" class="mono" style="color:var(--accent)">1HGCM82633A004352</a>.</span> <span id="usageInfo"></span></div>
       <div id="msg"></div>
     </section>
 
@@ -377,75 +495,210 @@
   }
 
   // ---- rendering ---------------------------------------------------------
+  // Every source gets a clear name, a one-line description and a badge color.
+  const AUCTIONS = {
+    copart: { name: "Copart", desc: "Salvage & insurance auto auction", color: "#1d4ed8" },
+    copart_ca: { name: "Copart Canada", desc: "Salvage auto auction (Canada)", color: "#1e40af" },
+    iaai: { name: "IAAI", desc: "Insurance Auto Auctions", color: "#c81e1e" },
+    manheim: { name: "Manheim", desc: "Dealer wholesale auction", color: "#0e7490" },
+    hibid: { name: "HiBid", desc: "Online auctions", color: "#b45309" },
+    govdeals: { name: "GovDeals", desc: "Government surplus auction", color: "#15803d" },
+    publicsurplus: { name: "Public Surplus", desc: "Government surplus auction", color: "#047857" },
+    bidcars: { name: "bid.cars", desc: "Copart & IAAI lot history", color: "#6d28d9" },
+    web: { name: "Web", desc: "Website mentioning this VIN", color: "#475569" },
+    mock: { name: "Demo Auction", desc: "Sample data for testing", color: "#7c3aed" },
+  };
+  const auction = (src) => AUCTIONS[src] || { name: String(src || "Unknown").replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()), desc: "Auction", color: "#475569" };
+  const auctionBadge = (src, cls = "") => { const a = auction(src); return `<span class="ab ${cls}" style="--c:${esc(a.color)}" title="${esc(a.desc)}">${esc(a.name)}</span>`; };
+
+  // "TX - HOUSTON" -> "Houston, TX"
+  const titleCase = (t) => String(t).toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
+  function prettyLoc(loc) {
+    if (!loc) return "";
+    const m = String(loc).match(/^\s*([A-Z]{2})\s*-\s*(.+)$/);
+    if (m) return `${titleCase(m[2])}, ${m[1]}`;
+    return loc === String(loc).toUpperCase() ? titleCase(loc).replace(/\b([A-Z][a-z])\b$/, (x) => x.toUpperCase()) : String(loc);
+  }
+
+  // Sale countdown: "Sells in 5h", "Sells in 3 days", "Sale date passed"
+  function saleStatus(s) {
+    if (!s) return { cls: "tbd", text: "Sale date TBD", when: null };
+    const d = new Date(s);
+    if (isNaN(d)) return { cls: "tbd", text: String(s), when: null };
+    const h = (d - Date.now()) / 3.6e6;
+    if (h < 0) return { cls: "ended", text: "Sale date passed", when: d };
+    if (h < 1) return { cls: "soon", text: "Sells in < 1 hour", when: d };
+    if (h < 24) return { cls: "soon", text: `Sells in ${Math.round(h)}h`, when: d };
+    const days = Math.round(h / 24);
+    return { cls: days <= 3 ? "near" : "later", text: `Sells in ${days} day${days === 1 ? "" : "s"}`, when: d };
+  }
+  const saleChip = (s) => { const st = saleStatus(s); return `<span class="ss ${st.cls}">${esc(st.text)}</span>`; };
+  const shortDate = (s) => { if (!s) return "—"; const d = new Date(s); return isNaN(d) ? String(s) : d.toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); };
+
+  const CAR_SVG = `<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14M3 13l2-5.5A2 2 0 0 1 6.9 6h10.2a2 2 0 0 1 1.9 1.5L21 13v4a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H6v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><circle cx="7.5" cy="13.5" r="1"/><circle cx="16.5" cy="13.5" r="1"/></svg>`;
+
   function lotCard(lot, isNew) {
-    const ymm = [lot.year, lot.make, lot.model].filter(Boolean).join(" ") || "Unknown vehicle";
+    const a = auction(lot.source);
+    const ymm = [lot.year, lot.make, lot.model].filter(Boolean).join(" ") || (lot.vin_match === "web" ? "Web page mentioning this VIN" : "Unknown vehicle");
     const img = safeUrl(lot.image_url);
     const url = safeUrl(lot.url);
-    const rows = [
-      ["Damage", lot.damage], ["Title", lot.title_type], ["Miles", miles(lot.odometer)],
-      ["Sale", fmtDate(lot.sale_date)], ["Bid", money(lot.current_bid)],
-      ["Buy now", lot.buy_now ? money(lot.buy_now) : null], ["Location", lot.location], ["VIN", lot.vin],
-    ].filter(([, v]) => v !== null && v !== undefined && v !== "");
-    if (lot.last_seen) rows.push(["Last seen", fmtDate(lot.last_seen)]);
-    return `<article class="card">
-      ${img ? `<img src="${esc(img)}" alt="${esc(ymm)}" loading="lazy" referrerpolicy="no-referrer">` : `<div class="noimg">No photo</div>`}
-      <div>
-        <div class="name">${esc(ymm)}</div>
-        <div class="pills">
-          <span class="pill src">${esc(lot.source)}</span>
-          <span class="pill">Lot ${esc(lot.lot_id)}</span>
+    const isWeb = lot.vin_match === "web";
+    const loc = prettyLoc(lot.location);
+    const specs = [
+      ["Odometer", lot.odometer !== null && lot.odometer !== undefined ? miles(lot.odometer) : null],
+      ["Damage", lot.damage], ["Title", lot.title_type],
+      ["Sale date", lot.sale_date ? shortDate(lot.sale_date) : null],
+    ].filter(([, v]) => v);
+    if (lot.vin) specs.push(["VIN", lot.vin, "mono full"]);
+    if (lot.last_seen) specs.push(["Last seen", fmtDate(lot.last_seen), "full"]);
+    let host = "";
+    try { host = url ? new URL(url).hostname.replace(/^www\./, "") : ""; } catch { /* ignore */ }
+    const openLabel = isWeb ? `Open ${host || "page"}` : `View on ${a.name}`;
+    return `<article class="lot${isNew ? " is-new" : ""}">
+      <div class="media${img ? "" : " no-photo"}">
+        ${img ? `<img class="lot-img" src="${esc(img)}" alt="${esc(ymm)}" loading="lazy" referrerpolicy="no-referrer">` : ""}
+        <div class="noimg"${img ? " hidden" : ""}><div>${CAR_SVG}No photo</div></div>
+        ${auctionBadge(lot.source, "lg")}
+        ${isWeb ? "" : saleChip(lot.sale_date)}
+        <div class="flags">
           ${isNew ? `<span class="pill new">NEW</span>` : ""}
-          ${lot.vin_match === "partial" ? `<span class="pill" title="The auction hides the last VIN characters (serial number). First 11 match.">partial VIN</span>` : ""}
+          ${lot.vin_match === "partial" ? `<span class="pill warn" title="The auction hides the last VIN characters (serial number). First 11 match.">Partial VIN match</span>` : ""}
         </div>
-        <dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd class="${k === "VIN" ? "mono" : ""}">${esc(v)}</dd>`).join("")}</dl>
-        <div class="row" style="align-items:center;gap:12px;margin-top:4px">
-          ${url ? `<a class="open" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open listing ↗</a>` : ""}
-          ${lot.vin_match === "web" ? `<span class="pill" title="${esc((lot.raw && lot.raw.snippet) || "")}">web mention</span>` : `<button class="small est-btn" type="button" data-lot="${esc(JSON.stringify({ source: lot.source, bid: lot.current_bid || 0, location: lot.location || "" }))}">Estimate total cost</button>`}
-        </div>
-        <div class="est-box"></div>
       </div>
+      <div class="body">
+        <div>
+          <div class="ttl">${esc(ymm)}</div>
+          <div class="where">
+            <span>${esc(a.name)} · ${esc(a.desc)}</span>
+            ${lot.lot_id && !isWeb ? `<span>Lot <b class="mono">${esc(lot.lot_id)}</b></span>` : ""}
+            ${loc ? `<span>📍 <b>${esc(loc)}</b></span>` : ""}
+          </div>
+        </div>
+        ${isWeb ? "" : `<div class="price">
+          <div><div class="lbl">Current bid</div><div class="val${lot.current_bid ? "" : " dim"}">${lot.current_bid ? esc(money(lot.current_bid)) : "No bids yet"}</div></div>
+          <div><div class="lbl">Buy now</div><div class="val${lot.buy_now ? "" : " dim"}">${lot.buy_now ? esc(money(lot.buy_now)) : "—"}</div></div>
+        </div>`}
+        ${specs.length ? `<dl class="specs">${specs.map(([k, v, c]) => `<div class="${c && c.includes("full") ? "full" : ""}"><dt>${esc(k)}</dt><dd class="${c && c.includes("mono") ? "mono" : ""}">${esc(v)}</dd></div>`).join("")}</dl>` : ""}
+      </div>
+      <div class="actions">
+        ${url ? `<a class="btn primary small" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(openLabel)} ↗</a>` : ""}
+        ${isWeb ? "" : `<button class="small est-btn" type="button" data-lot="${esc(JSON.stringify({ source: lot.source, bid: lot.current_bid || 0, location: lot.location || "" }))}">Estimate total cost</button>`}
+      </div>
+      <div class="est-box"></div>
     </article>`;
   }
 
+  // Broken photo -> show the "No photo" placeholder instead of a broken image.
+  document.addEventListener("error", (ev) => {
+    const img = ev.target;
+    if (!(img instanceof HTMLImageElement) || !img.classList.contains("lot-img")) return;
+    const media = img.parentElement, ph = media.querySelector(".noimg");
+    img.remove(); media.classList.add("no-photo"); if (ph) ph.hidden = false;
+  }, true);
+
   function sourcePills(sources) {
     return (sources || []).map((s) => s.ok
-      ? `<span class="pill ok" title="${esc(s.seconds)}s">● ${esc(s.source)} · ${esc(s.count)}</span>`
-      : `<span class="pill bad" title="${esc(s.error || "error")}">● ${esc(s.source)} · error</span>`).join("");
+      ? `<span class="pill ok" title="${esc(s.seconds)}s">● ${esc(auction(s.source).name)} · ${esc(s.count)}</span>`
+      : `<span class="pill bad" title="${esc(s.error || "error")}">● ${esc(auction(s.source).name)} · error</span>`).join("");
+  }
+
+  function sourceGrid(sources) {
+    return (sources || []).map((s) => {
+      const a = auction(s.source);
+      return s.ok
+        ? `<div class="src${s.count ? " hit" : ""}" title="${esc(a.desc)} · ${esc(s.seconds)}s"><span class="dot"></span><span class="nm">${esc(a.name)}</span><span class="ct">${s.count ? `${esc(s.count)} found` : "not listed"}</span></div>`
+        : `<div class="src bad" title="${esc(s.error || "error")}"><span class="dot"></span><span class="nm">${esc(a.name)}</span><span class="ct">unavailable</span></div>`;
+    }).join("");
+  }
+
+  // One row per auction listing: the quick answer to "which auction is this car in?"
+  function whereTable(lots) {
+    if (!lots.length) return `<div class="empty" style="padding:8px 0;text-align:left">This exact VIN is not listed at any connected auction right now. Watch it to get an alert when it shows up.</div>`;
+    return `<div class="tblwrap"><table class="tbl where"><thead><tr>
+        <th>Auction</th><th>Lot #</th><th>Location</th><th>Sale</th><th class="num">Current bid</th><th class="num">Buy now</th><th></th></tr></thead><tbody>
+      ${lots.map((l) => { const u = safeUrl(l.url); return `<tr>
+        <td>${auctionBadge(l.source)}${l.vin_match === "partial" ? ` <span class="pill warn" style="margin-left:4px">partial VIN</span>` : ""}</td>
+        <td class="mono" data-k="Lot #">${esc(l.lot_id || "—")}</td>
+        <td data-k="Location">${esc(prettyLoc(l.location) || "—")}</td>
+        <td data-k="Sale"><span>${esc(l.sale_date ? shortDate(l.sale_date) : "—")}<br>${saleChip(l.sale_date)}</span></td>
+        <td class="num" data-k="Current bid">${esc(l.current_bid ? money(l.current_bid) : "—")}</td>
+        <td class="num" data-k="Buy now">${esc(l.buy_now ? money(l.buy_now) : "—")}</td>
+        <td>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">Open ↗</a>` : ""}</td></tr>`; }).join("")}
+      </tbody></table></div>`;
+  }
+
+  function kpis(exact, possible) {
+    const names = [...new Set(exact.map((l) => auction(l.source).name))];
+    const upcoming = exact.map((l) => saleStatus(l.sale_date)).filter((s) => s.when && s.cls !== "ended").sort((x, y) => x.when - y.when);
+    const bids = exact.map((l) => Number(l.current_bid) || 0).filter((x) => x > 0);
+    const hi = bids.length ? Math.max(...bids) : 0, lo = bids.length ? Math.min(...bids) : 0;
+    const tile = (k, v, s) => `<div class="kpi"><div class="k">${esc(k)}</div><div class="v" title="${esc(v)}">${esc(v)}</div><div class="s" title="${esc(s)}">${esc(s)}</div></div>`;
+    return `<div class="kpis">
+      ${tile("Active listings", String(exact.length), possible.length ? `+${possible.length} possible match${possible.length === 1 ? "" : "es"}` : "exact VIN matches")}
+      ${tile("Listed at", names.length ? names.join(", ") : "None", names.length ? `${names.length} auction${names.length === 1 ? "" : "s"}` : "no auction has it now")}
+      ${tile("Next sale", upcoming.length ? upcoming[0].text.replace("Sells in ", "in ") : "—", upcoming.length ? shortDate(upcoming[0].when) : "no upcoming date")}
+      ${tile("Current bid", hi ? money(hi) : "—", bids.length > 1 && lo !== hi ? `lowest ${money(lo)}` : bids.length ? "highest bid" : "no bids yet")}
+    </div>`;
   }
 
   function renderResults(data) {
     const v = data.vehicle || {};
-    const title = [v.year, v.make, v.model, v.trim].filter(Boolean).join(" ") || data.vin;
-    const sub = [v.body, v.drive, v.engine_liters ? Number(v.engine_liters).toFixed(1) + "L" : null, v.cylinders ? v.cylinders + " cyl" : null, v.fuel, v.plant_country].filter(Boolean).join(" · ");
+    const title = [v.year, v.make, v.model, v.trim].filter(Boolean).join(" ") || "Vehicle";
+    const specs = [v.body, v.drive, v.engine_liters ? Number(v.engine_liters).toFixed(1) + "L" : null, v.cylinders ? v.cylinders + " cyl" : null, v.fuel, v.plant_country ? "Built in " + v.plant_country : null].filter(Boolean);
     const newKeys = new Set(data.new_lot_keys || []);
     const currentKeys = new Set((data.lots || []).map((l) => l.key));
     const past = (data.history || []).filter((h) => !currentKeys.has(h.key));
-    const failed = (data.sources || []).filter((s) => !s.ok);
+    const sources = data.sources || [];
+    const failed = sources.filter((s) => !s.ok);
     const exact = (data.lots || []).filter((l) => !l.vin_match || l.vin_match === "exact");
     const possible = (data.lots || []).filter((l) => l.vin_match === "partial");
     const web = (data.lots || []).filter((l) => l.vin_match === "web");
+    const auctionSources = sources.filter((s) => s.source !== "web");
 
     $("results").innerHTML = `
       <div class="vehicle panel">
-        <div class="title">${esc(title)}</div>
-        <div class="sub"><span class="mono">${esc(data.vin)}</span>${sub ? " · " + esc(sub) : ""}</div>
-        ${v.nhtsa_note ? `<div class="hint">NHTSA: ${esc(v.nhtsa_note)}</div>` : ""}
-        ${data.vin_warning ? `<div class="msg warn">⚠ ${esc(data.vin_warning)}</div>` : ""}
-        <div class="pills">${sourcePills(data.sources) || `<span class="pill bad">No sources enabled</span>`}
-          ${data.cached ? `<span class="pill" title="Cached at ${esc(fmtDate(data.cached_at))}">cached</span>` : ""}</div>
-        ${failed.length ? `<div class="hint">Some sources failed — tap the red pill for details. Results from the others are shown.</div>` : ""}
+        <div class="head">
+          <div style="min-width:0">
+            <div class="eyebrow">Vehicle report</div>
+            <div class="title">${esc(title)}</div>
+            <div class="vinline"><span class="mono">${esc(data.vin)}</span>
+              <button class="small" type="button" id="copyVin">Copy VIN</button>
+              ${data.cached ? `<span class="pill" title="Saved result from ${esc(fmtDate(data.cached_at))}">cached ${esc(fmtDate(data.cached_at))}</span>` : ""}</div>
+            ${specs.length ? `<div class="chips">${specs.map((x) => `<span class="chip">${esc(x)}</span>`).join("")}</div>` : ""}
+          </div>
+          <button class="small" type="button" id="refreshSearch" title="Search every auction again now (counts as a search)">↻ Search again</button>
+        </div>
+        ${kpis(exact, possible)}
+        <div class="section">
+          <div class="sec-title"><span>Where this car is listed</span><span class="muted">${esc(exact.length + possible.length)} listing${exact.length + possible.length === 1 ? "" : "s"}</span></div>
+          ${whereTable([...exact, ...possible])}
+        </div>
+        <div class="section">
+          <div class="sec-title"><span>Auctions searched</span><span class="muted">${esc(sources.length - failed.length)} of ${esc(sources.length)} responded</span></div>
+          ${sources.length ? `<div class="srcgrid">${sourceGrid(auctionSources)}${sourceGrid(sources.filter((s) => s.source === "web"))}</div>` : `<div class="msg err">No sources enabled.</div>`}
+          ${failed.length ? `<div class="hint">Some sources didn't respond (hover or tap them for details). Results from the others are shown.</div>` : ""}
+        </div>
+        ${v.nhtsa_note || data.vin_warning ? `<div class="section">
+          ${v.nhtsa_note ? `<div class="hint" style="margin:0">NHTSA: ${esc(v.nhtsa_note)}</div>` : ""}
+          ${data.vin_warning ? `<div class="msg warn">⚠ ${esc(data.vin_warning)}</div>` : ""}</div>` : ""}
       </div>
       <div id="reportBox"></div>
-      <h2>Listings (${esc(exact.length)})</h2>
+      <h2>Listings <span class="count">${esc(exact.length)}</span></h2>
       <div class="cards">${exact.map((l) => lotCard(l, newKeys.has(l.key))).join("") || `<div class="empty panel">No listing with this exact VIN right now.</div>`}</div>
-      ${possible.length ? `<h2>Possible matches (${possible.length})</h2>
-        <div class="hint" style="margin:-4px 0 10px">The auction hides the last 6 VIN characters, so these only match the first 11 (same model, year and factory). They could be different cars: open the listing to compare.</div>
+      ${possible.length ? `<h2>Possible matches <span class="count">${possible.length}</span></h2>
+        <div class="hint" style="margin:-4px 0 12px">The auction hides the last 6 VIN characters, so these only match the first 11 (same model, year and factory). They could be different cars: open the listing to compare.</div>
         <div class="cards">${possible.map((l) => lotCard(l, false)).join("")}</div>` : ""}
-      ${web.length ? `<h2>Found on the web (${web.length})</h2>
-        <div class="hint" style="margin:-4px 0 10px">Other websites that mention this exact VIN: history sites, dealer ads, forums, mirrors. They may be old or not for sale: open them to check.</div>
+      ${web.length ? `<h2>Found on the web <span class="count">${web.length}</span></h2>
+        <div class="hint" style="margin:-4px 0 12px">Other websites that mention this exact VIN: history sites, dealer ads, forums, mirrors. They may be old or not for sale: open them to check.</div>
         <div class="cards">${web.map((l) => lotCard(l, false)).join("")}</div>` : ""}
-      ${past.length ? `<h2>Previously seen (${past.length})</h2><div class="cards">${past.map((l) => lotCard(l, false)).join("")}</div>` : ""}
+      ${past.length ? `<h2>Previously seen <span class="count">${past.length}</span></h2><div class="cards">${past.map((l) => lotCard(l, false)).join("")}</div>` : ""}
     `;
+    $("copyVin").addEventListener("click", async (ev) => {
+      try { await navigator.clipboard.writeText(data.vin); ev.target.textContent = "Copied ✓"; }
+      catch { ev.target.textContent = "Copy failed"; }
+      setTimeout(() => { ev.target.textContent = "Copy VIN"; }, 1500);
+    });
+    $("refreshSearch").addEventListener("click", () => { $("vin").value = data.vin; doSearch(true); });
   }
 
   // ---- search / watchlist ------------------------------------------------
@@ -455,7 +708,7 @@
     if (vin.length !== 17) { showMsg($("msg"), "A VIN has exactly 17 characters."); return; }
     showMsg($("msg"), "");
     setBusy($("searchBtn"), true, "Searching…");
-    $("results").innerHTML = `<div class="empty">Searching every source… this can take up to a minute or two.</div>`;
+    $("results").innerHTML = `<div class="panel empty loading" style="margin-top:20px"><span class="spinner"></span>Searching every auction… this can take up to a minute or two.</div>`;
     try {
       const data = await api(`/api/search?vin=${encodeURIComponent(vin)}${fresh ? "&fresh=true" : ""}`);
       renderResults(data);
@@ -610,17 +863,17 @@
       const p = r.price || {};
       const rows = r.entries.map((e) => `<tr>
           <td>${esc(e.sale_date ? fmtDate(e.sale_date).split(",")[0] : "—")}</td>
-          <td>${esc(e.source.toUpperCase())}<br><span class="muted">${esc(e.status)}</span></td>
+          <td>${auctionBadge(e.source)}<br><span class="muted">${esc(e.status)}</span></td>
           <td>${safeUrl(e.url) ? `<a href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener noreferrer">${esc(e.lot_id)}</a>` : esc(e.lot_id)}</td>
-          <td>${esc(money(e.max_bid))}</td>
-          <td>${esc(e.location || "—")}</td>
+          <td class="num">${esc(money(e.max_bid))}</td>
+          <td>${esc(prettyLoc(e.location) || "—")}</td>
           <td>${esc([e.damage, e.title_type].filter(Boolean).join(" · ") || "—")}</td></tr>`).join("");
       box.innerHTML = `<h2>History & prices</h2><div class="panel">
         <div><span class="stat"><b>${esc(r.appearances)}</b><span class="muted">times listed</span></span>
-          <span class="stat"><b>${esc(r.auctions.join(", ").toUpperCase())}</b><span class="muted">auctions</span></span>
+          <span class="stat"><b>${esc(r.auctions.map((x) => auction(x).name).join(", "))}</b><span class="muted">auctions</span></span>
           <span class="stat"><b>${p.lowest_bid ? esc(money(p.lowest_bid)) + (p.highest_bid !== p.lowest_bid ? "–" + esc(money(p.highest_bid)) : "") : "—"}</b><span class="muted">highest bids seen</span></span></div>
         ${r.odometer_readings.length > 1 ? `<div class="hint">Odometer readings: ${r.odometer_readings.map((o) => esc(miles(o))).join(" → ")}</div>` : ""}
-        <div class="tblwrap"><table class="tbl"><thead><tr><th>Sale</th><th>Auction</th><th>Lot</th><th>Top bid seen</th><th>Location</th><th>Damage · title</th></tr></thead><tbody>${rows}</tbody></table></div>
+        <div class="tblwrap"><table class="tbl"><thead><tr><th>Sale</th><th>Auction</th><th>Lot</th><th class="num">Top bid seen</th><th>Location</th><th>Damage · title</th></tr></thead><tbody>${rows}</tbody></table></div>
         ${r.limited ? `<div class="msg warn">${esc(r.hidden_entries)} older listing(s) hidden. Upgrade to Pro to see the full history.</div>` : ""}
         <div class="hint">"Top bid seen" is the highest bid this app saw while the lot was listed, not always the final sale price.</div>
       </div>`;
@@ -703,7 +956,7 @@
       ${rows.map((r) => { const b = r.best || {}; const u = safeUrl(b.url);
         return `<tr><td class="mono"><a href="?vin=${esc(r.vin)}">${esc(r.vin)}</a></td>
           <td>${esc(r.status)}${r.possible_matches ? `<br><span class="muted">+${esc(r.possible_matches)} possible</span>` : ""}${r.web_mentions ? `<br><span class="muted">${esc(r.web_mentions)} web page(s)</span>` : ""}</td>
-          <td>${b.source ? `${esc(b.source.toUpperCase())} ${u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(b.lot_id)}</a>` : esc(b.lot_id)}<br><span class="muted">${esc([b.year, b.make, b.model].filter(Boolean).join(" "))} · ${esc(b.location || "")}</span>` : "—"}</td>
+          <td>${b.source ? `${auctionBadge(b.source)} ${u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(b.lot_id)}</a>` : esc(b.lot_id)}<br><span class="muted">${esc([b.year, b.make, b.model].filter(Boolean).join(" "))} · ${esc(b.location || "")}</span>` : "—"}</td>
           <td>${esc(b.sale_date ? fmtDate(b.sale_date).split(",")[0] : "—")}</td>
           <td>${esc(money(b.current_bid))}</td></tr>`; }).join("")}
       </tbody></table></div>`;
