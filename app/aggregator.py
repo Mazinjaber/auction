@@ -56,14 +56,16 @@ async def _gather(
     label: str,
 ) -> SearchResult:
     results = await asyncio.gather(*(_run_one(p, call, keep, timeout_s) for p in providers))
-    seen: set[str] = set()
+    seen: dict[str, Lot] = {}
     lots: list[Lot] = []
     statuses: list[SourceStatus] = []
     for provider_lots, status in results:
         statuses.append(status)
         for lot in provider_lots:
-            if lot.key not in seen:
-                seen.add(lot.key)
+            if lot.key in seen:  # same lot from two sources (Copart + bid.cars): fill the gaps
+                seen[lot.key].fill_missing(lot)
+            else:
+                seen[lot.key] = lot
                 lots.append(lot)
     lots.sort(key=_sort_key)
     return SearchResult(vin=label, lots=lots, sources=statuses)

@@ -42,6 +42,10 @@ def record_history(session: Session, vin: str, lots: list[Lot]) -> None:
         # An exact match never gets downgraded back to "partial".
         if row.vin_match != "exact":
             row.vin_match = lot.vin_match
+        old = row.data or {}
+        old_photos = old.get("photos") or ([old["image_url"]] if old.get("image_url") else [])
+        if not lot.photos and old_photos:  # the auction dropped its photos: keep the ones we saw
+            lot.photos, lot.image_url = list(old_photos), old_photos[0]
         row.sale_date = lot.sale_date or row.sale_date
         if bid is not None:
             row.last_bid = bid

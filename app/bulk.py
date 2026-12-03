@@ -69,8 +69,8 @@ async def _search_one(app: FastAPI, user: User, vin: str) -> dict[str, Any]:
     if cached:
         with app.state.session_factory() as session:
             lots = [Lot.from_dict(x) for x in cached.get("lots", [])]
-            record_sightings(session, user.id, vin, lots)
             record_history(session, vin, lots)
+            record_sightings(session, user.id, vin, lots)
         return _row(vin, cached.get("lots", []), cached.get("sources", []))
     res = await search_all(
         app.state.providers, vin, cfg.search_timeout_s, states=cfg.allowed_state_set
@@ -79,8 +79,8 @@ async def _search_one(app: FastAPI, user: User, vin: str) -> dict[str, Any]:
     sources = [s.to_dict() for s in res.sources]
     with app.state.session_factory() as session:
         log_search(session, user, vin)
-        record_sightings(session, user.id, vin, res.lots)
         record_history(session, vin, res.lots)
+        record_sightings(session, user.id, vin, res.lots)
         if app.state.providers and all(s.ok for s in res.sources):
             payload = {"vin": vin, "found": len(lots), "lots": lots, "sources": sources}
             set_cached(session, vin, {**payload, "vehicle": {}, "vin_warning": None})

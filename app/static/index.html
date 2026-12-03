@@ -129,6 +129,16 @@
   .media.no-photo .noimg svg { width: 26px; height: 26px; margin-bottom: 0; }
   .media.no-photo .flags { left: auto; right: 10px; }
   .media .ab { position: absolute; top: 10px; left: 10px; }
+  .ph-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; padding: 0; border-radius: 50%;
+    font-size: 22px; line-height: 1; background: rgba(11,13,18,.6); border: 1px solid rgba(255,255,255,.15); color: #fff;
+    opacity: 0; transition: opacity .15s, background .15s; backdrop-filter: blur(6px); }
+  .ph-prev { left: 8px; } .ph-next { right: 8px; }
+  .media:hover .ph-nav, .ph-nav:focus-visible { opacity: 1; }
+  .ph-nav:hover { background: rgba(11,13,18,.85); }
+  @media (hover: none) { .ph-nav { opacity: .85; } }
+  .ph-count { position: absolute; right: 10px; bottom: 10px; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+    background: rgba(11,13,18,.7); color: #fff; backdrop-filter: blur(6px); }
+  .media.no-photo .ph-nav, .media.no-photo .ph-count { display: none; }
   .media .flags { position: absolute; left: 10px; bottom: 10px; display: flex; gap: 6px; }
   .lot .body { padding: 14px 16px 12px; display: grid; gap: 12px; flex: 1; align-content: start; }
   .lot .ttl { font-size: 16px; font-weight: 700; line-height: 1.3; }
@@ -540,7 +550,8 @@
   function lotCard(lot, isNew) {
     const a = auction(lot.source);
     const ymm = [lot.year, lot.make, lot.model].filter(Boolean).join(" ") || (lot.vin_match === "web" ? "Web page mentioning this VIN" : "Unknown vehicle");
-    const img = safeUrl(lot.image_url);
+    const photos = [...new Set([...(lot.photos || []), lot.image_url].map(safeUrl).filter(Boolean))].slice(0, 12);
+    const img = photos[0] || "";
     const url = safeUrl(lot.url);
     const isWeb = lot.vin_match === "web";
     const loc = prettyLoc(lot.location);
@@ -555,9 +566,12 @@
     try { host = url ? new URL(url).hostname.replace(/^www\./, "") : ""; } catch { /* ignore */ }
     const openLabel = isWeb ? `Open ${host || "page"}` : `View on ${a.name}`;
     return `<article class="lot${isNew ? " is-new" : ""}">
-      <div class="media${img ? "" : " no-photo"}">
+      <div class="media${img ? "" : " no-photo"}" data-photos="${esc(JSON.stringify(photos))}" data-i="0">
         ${img ? `<img class="lot-img" src="${esc(img)}" alt="${esc(ymm)}" loading="lazy" referrerpolicy="no-referrer">` : ""}
         <div class="noimg"${img ? " hidden" : ""}><div>${CAR_SVG}No photo</div></div>
+        <button class="ph-nav ph-prev" type="button" aria-label="Previous photo"${photos.length > 1 ? "" : " hidden"}>‹</button>
+        <button class="ph-nav ph-next" type="button" aria-label="Next photo"${photos.length > 1 ? "" : " hidden"}>›</button>
+        <span class="ph-count"${photos.length > 1 ? "" : " hidden"}>1 / ${photos.length}</span>
         ${auctionBadge(lot.source, "lg")}
         ${isWeb ? "" : saleChip(lot.sale_date)}
         <div class="flags">
@@ -588,13 +602,53 @@
     </article>`;
   }
 
-  // Broken photo -> show the "No photo" placeholder instead of a broken image.
+  // ---- photo browser: arrows, swipe, and broken photos are skipped -------------
+  const mediaPhotos = (m) => { try { return JSON.parse(m.dataset.photos || "[]"); } catch { return []; } };
+  function showPhoto(media, i) {
+    const photos = mediaPhotos(media);
+    const img = media.querySelector(".lot-img");
+    const many = photos.length > 1;
+    media.querySelectorAll(".ph-nav, .ph-count").forEach((el) => { el.hidden = !many; });
+    if (!photos.length) {  // nothing left that loads: show the placeholder
+      if (img) img.remove();
+      media.classList.add("no-photo");
+      media.querySelector(".noimg").hidden = false;
+      return;
+    }
+    i = ((i % photos.length) + photos.length) % photos.length;
+    media.dataset.i = String(i);
+    if (img && img.getAttribute("src") !== photos[i]) img.src = photos[i];
+    const count = media.querySelector(".ph-count");
+    if (count) count.textContent = `${i + 1} / ${photos.length}`;
+    // Warm up the next photo so the arrow feels instant.
+    if (many) { const pre = new Image(); pre.referrerPolicy = "no-referrer"; pre.src = photos[(i + 1) % photos.length]; }
+  }
   document.addEventListener("error", (ev) => {
     const img = ev.target;
     if (!(img instanceof HTMLImageElement) || !img.classList.contains("lot-img")) return;
-    const media = img.parentElement, ph = media.querySelector(".noimg");
-    img.remove(); media.classList.add("no-photo"); if (ph) ph.hidden = false;
+    const media = img.closest(".media");
+    const photos = mediaPhotos(media);
+    const i = Number(media.dataset.i) || 0;
+    const broken = photos.indexOf(img.getAttribute("src"));
+    photos.splice(broken >= 0 ? broken : i, 1);
+    media.dataset.photos = JSON.stringify(photos);
+    showPhoto(media, Math.min(i, photos.length - 1));
   }, true);
+  document.addEventListener("click", (ev) => {
+    const nav = ev.target.closest(".ph-nav");
+    if (!nav) return;
+    const media = nav.closest(".media");
+    showPhoto(media, (Number(media.dataset.i) || 0) + (nav.classList.contains("ph-next") ? 1 : -1));
+  });
+  let touchX = null;
+  document.addEventListener("touchstart", (ev) => { touchX = ev.target.closest(".media") ? ev.touches[0].clientX : null; }, { passive: true });
+  document.addEventListener("touchend", (ev) => {
+    const media = ev.target.closest(".media");
+    if (touchX === null || !media) return;
+    const dx = ev.changedTouches[0].clientX - touchX;
+    touchX = null;
+    if (Math.abs(dx) > 40) showPhoto(media, (Number(media.dataset.i) || 0) + (dx < 0 ? 1 : -1));
+  }, { passive: true });
 
   function sourcePills(sources) {
     return (sources || []).map((s) => s.ok

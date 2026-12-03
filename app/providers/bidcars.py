@@ -18,7 +18,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from app.models import Lot
-from app.normalize import parse_number, parse_sale_date
+from app.normalize import clean_image_url, parse_number, parse_sale_date
 from app.providers.base import Provider, ProviderError
 
 log = logging.getLogger(__name__)
@@ -107,6 +107,10 @@ def parse_bidcars_lot(html: str, url: str) -> Lot | None:
     offers = vehicle.get("offers") or {}
     year = parse_number(vehicle.get("productionDate") or vehicle.get("modelDate"))
     official = f"https://www.copart.com/lot/{lot_no}" if source == "copart" else None
+    images = vehicle.get("image")
+    photos = [
+        u for u in map(clean_image_url, images if isinstance(images, list) else [images]) if u
+    ]
     return Lot(
         source=source,
         lot_id=lot_no,
@@ -121,7 +125,7 @@ def parse_bidcars_lot(html: str, url: str) -> Lot | None:
         sale_date=parse_sale_date(vehicle.get("purchaseDate")),
         location=loc.group(1).strip() if loc else None,
         url=official or vehicle.get("url") or url,
-        image_url=vehicle.get("image"),
+        photos=list(dict.fromkeys(photos))[:12],
         raw={"via": "bid.cars", "bidcars_url": vehicle.get("url") or url, "vehicle": vehicle},
     )
 

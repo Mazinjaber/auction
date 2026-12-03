@@ -60,6 +60,17 @@ def _end_time(text: str) -> str | None:
     return local.replace(tzinfo=timezone(timedelta(hours=offset))).isoformat()
 
 
+# Listing photos: small "thumb-b" previews (~2 KB) on the page; "thumb" is the ~70 KB photo.
+# This CDN address is stable (it redirects to a short-lived signed link), so it can be stored.
+_PS_PHOTO = re.compile(r"/sms/docviewer/cdnaucdoc/thumb-b/(\d+)/(\d+)")
+PS_PHOTO_URL = "https://d37qv0n5b4mbzm.cloudfront.net/sms/docviewer/cdnaucdoc/thumb/{auc}/{doc}"
+
+
+def publicsurplus_photos(html: str, auc: str, limit: int = 12) -> list[str]:
+    docs = [doc for a, doc in _PS_PHOTO.findall(html) if a == auc]
+    return [PS_PHOTO_URL.format(auc=auc, doc=doc) for doc in dict.fromkeys(docs)][:limit]
+
+
 def parse_publicsurplus(html: str, auc: str) -> Lot | None:
     """A Public Surplus listing page -> Lot (None when it has no VIN)."""
     text = _text(html)
@@ -95,6 +106,7 @@ def parse_publicsurplus(html: str, auc: str) -> Lot | None:
         sale_date=_end_time(text),
         location=location,
         url=PS_LOT.format(auc=auc),
+        photos=publicsurplus_photos(html, auc),
         raw={"title": title, "pickup_address": loc.group(2)[:160] if loc else None},
     )
 

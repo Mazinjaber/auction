@@ -44,6 +44,8 @@ Guidance for Claude Code working in this repo.
 ## Layout
 - `app/main.py` app factory `create_app(settings)`, lifespan, middleware, routes
 - `app/vin.py` VIN clean/validate/match · `app/normalize.py` raw → `Lot` (`FIELD_KEYS`)
+- Photos: `normalize.pick_photos` + `clean_image_url` (galleries before thumbnails, https fix,
+  IAAI resized to 640x480 and numbered ~I1~..~I11~, never Copart HD ~650 KB). `Lot.photos` list.
 - `app/aggregator.py` parallel `search_all` / `search_keywords_all` · `app/decoder.py` NHTSA decode
 - `app/db.py` models + `record_sightings` / `history_for` · `app/cache.py` search cache
 - `app/alerts.py` webhook/email · `app/watcher.py` watch job · `app/saved_searches.py`
@@ -73,6 +75,8 @@ Guidance for Claude Code working in this repo.
       password reset, HEAD for uptime monitors; bid.cars verified from Render
 - [x] Phase 5: Dockerfile (non-root), compose (api + postgres), JSON logs, /health DB check,
       Sentry, rate limits, Postgres job lock, GitHub Actions CI, DigitalOcean deploy guide
+- [x] Dashboard redesign (which auction has the car, sale countdowns) + real photos: galleries,
+      Public Surplus photos, duplicate lots merged (`Lot.fill_missing`), history keeps old photos
 
 ## Live deployment
 - App: https://auction-vin-finder.onrender.com (Render free web service `srv-dc74n2k9v7es73acn0a0`,

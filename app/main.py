@@ -336,10 +336,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             cached = get_cached(session, vin, cfg.cache_minutes)
             if cached:  # cached answers are free: they don't count toward the daily limit
                 lots = [Lot.from_dict(x) for x in cached.get("lots", [])]
+                record_history(session, vin, lots)  # first: it can restore remembered photos
                 new = record_sightings(session, user.id, vin, lots)
-                record_history(session, vin, lots)
                 return {
                     **cached,
+                    "lots": [lot.to_dict() for lot in lots],
                     "history": history_for(session, user.id, vin),
                     "new_lot_keys": [lot.key for lot in new],
                     "cached": True,
@@ -352,8 +353,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             search_all(providers, vin, cfg.search_timeout_s, states=cfg.allowed_state_set),
         )
         log_search(session, user, vin)
+        record_history(session, vin, result.lots)  # first: it can restore remembered photos
         new_lots = record_sightings(session, user.id, vin, result.lots)
-        record_history(session, vin, result.lots)
         payload = {
             "vin": vin,
             "found": len(result.lots),

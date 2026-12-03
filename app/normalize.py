@@ -78,6 +78,73 @@ _CITY_STATE_KEYS = (
     ("city", "region"),  # Manheim
 )
 _DICT_URL_KEYS = ("url", "src", "link", "full", "large", "thumbnail", "value")
+# Photo galleries (lists), tried before the single image fields. Copart's "lotImages" are
+# real photos (~50 KB); its "thumbnail_image" is a 2.5 KB thumbnail. "lotImagesHd" is
+# left out on purpose (~650 KB per photo: too heavy for a phone).
+_GALLERY_KEYS = ("lotImages", "images", "imageUrls", "image_urls", "photos", "pictures")
+MAX_PHOTOS = 12
+_BARE_HOST = re.compile(r"^[a-z0-9-]+(?:\.[a-z0-9-]+)+/", re.I)
+# IAAI's resizer serves any size; the scraper gives a 96x72 thumbnail.
+_IAAI_RESIZER = "vis.iaai.com/resizer"
+
+
+def clean_image_url(value: Any) -> str | None:
+    """A usable https photo URL, or None. Fixes "//host/x", "host/x" and tiny IAAI sizes."""
+    if not isinstance(value, str):
+        return None
+    url = value.strip()
+    if url.startswith("//"):
+        url = "https:" + url
+    elif _BARE_HOST.match(url):
+        url = "https://" + url
+    if url.lower().startswith("http://"):
+        url = "https://" + url[7:]  # an https page can't reliably show http images
+    if (
+        not url.lower().startswith("https://")
+        or len(url) > 2000
+        or any(c in url for c in " \n<>\"'")
+    ):
+        return None
+    if _IAAI_RESIZER in url:
+        url = re.sub(r"([?&])width=\d+", r"\g<1>width=640", url)
+        url = re.sub(r"([?&])height=\d+", r"\g<1>height=480", url)
+    return url
+
+
+IAAI_MAX_PHOTOS = 11  # IAAI numbers photos ~I1~ to ~I11~; the page skips ones that 404
+
+
+def expand_iaai(photos: list[str]) -> list[str]:
+    """IAAI sends photo 1 only; its other photos share the key with ~I2~, ~I3~..."""
+    if len(photos) != 1 or _IAAI_RESIZER not in photos[0] or "~I1~" not in photos[0]:
+        return photos
+    return [photos[0].replace("~I1~", f"~I{n}~") for n in range(1, IAAI_MAX_PHOTOS + 1)]
+
+
+def pick_photos(record: dict[str, Any]) -> list[str]:
+    """Every photo URL in a raw record (gallery lists first), cleaned and de-duplicated."""
+    found: list[str] = []
+
+    def add(value: Any) -> None:
+        if isinstance(value, dict):
+            value = next((value[k] for k in _DICT_URL_KEYS if value.get(k)), None)
+        url = clean_image_url(value)
+        if url and url not in found and len(found) < MAX_PHOTOS:
+            found.append(url)
+
+    for key in _GALLERY_KEYS:
+        value = _lookup(record, key)
+        for item in value if isinstance(value, (list, tuple)) else [value]:
+            add(item)
+    if found:  # a gallery beats single fields, which are often small thumbnails of it
+        return found
+    for key in FIELD_KEYS["image_url"]:
+        value = _lookup(record, key)
+        for item in value if isinstance(value, (list, tuple)) else [value]:
+            add(item)
+        if found:
+            break
+    return expand_iaai(found)
 
 
 def _lookup(record: dict[str, Any], key: str) -> Any:
@@ -241,6 +308,6 @@ def normalize_record(source: str, record: dict[str, Any]) -> Lot | None:
         sale_date=parse_sale_date(_pick(record, "sale_date")),
         location=location,
         url=_to_str(_pick(record, "url")),
-        image_url=_to_str(_pick(record, "image_url")),
+        photos=pick_photos(record),
         raw=record,
     )

@@ -24,11 +24,30 @@ class Lot:
     url: str | None = None
     image_url: str | None = None
     vin_match: str | None = None  # "exact" or "partial" (auction masked part of the VIN)
+    photos: list[str] = field(default_factory=list)  # all photo URLs; image_url is the first
     raw: dict[str, Any] = field(default_factory=dict, repr=False)
+
+    def __post_init__(self) -> None:
+        if self.image_url and self.image_url not in self.photos:
+            self.photos = [self.image_url, *self.photos]
+        if not self.image_url and self.photos:
+            self.image_url = self.photos[0]
 
     @property
     def key(self) -> str:
         return f"{self.source}:{self.lot_id}"
+
+    def fill_missing(self, other: Lot) -> None:
+        """Copy fields this lot lacks (photo, bid, location...) from another copy of it."""
+        for name in self.__dataclass_fields__:
+            if name in ("source", "lot_id", "raw", "vin_match", "photos"):
+                continue
+            if getattr(self, name) in (None, "") and getattr(other, name) not in (None, ""):
+                setattr(self, name, getattr(other, name))
+        if not self.photos and other.photos:
+            self.photos = list(other.photos)
+        if not self.image_url and self.photos:
+            self.image_url = self.photos[0]
 
     def to_dict(self, include_raw: bool = False) -> dict[str, Any]:
         d = asdict(self)
