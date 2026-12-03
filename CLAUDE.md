@@ -77,6 +77,8 @@ Guidance for Claude Code working in this repo.
       Sentry, rate limits, Postgres job lock, GitHub Actions CI, DigitalOcean deploy guide
 - [x] Dashboard redesign (which auction has the car, sale countdowns) + real photos: galleries,
       Public Surplus photos, duplicate lots merged (`Lot.fill_missing`), history keeps old photos
+- [x] Watchlist dashboard: `GET /api/watchlist` adds `summary` per VIN (`db.watch_summaries`, the
+      user's own sightings only), "Watch this car" toggle, live "Updated X ago", loading skeletons
 
 ## Live deployment
 - App: https://auction-vin-finder.onrender.com (Render free web service `srv-dc74n2k9v7es73acn0a0`,

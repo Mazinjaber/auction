@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -404,6 +404,61 @@ def record_sightings(session: Session, user_id: int, vin: str, lots: list[Lot]) 
             new.append(lot)
     session.commit()
     return new
+
+
+# A listing counts as "active" on the watchlist when it was seen recently (the full watch
+# check runs every few hours) and its sale date isn't in the past.
+ACTIVE_WITHIN = timedelta(days=4)
+
+
+def watch_summaries(session: Session, user_id: int, vins: list[str]) -> dict[str, dict[str, Any]]:
+    """Per watched VIN: car name, photo, where it's listed now, next sale, top bid.
+
+    Built only from this user's own sightings (never another user's data)."""
+    from app.normalize import to_datetime
+
+    out: dict[str, dict[str, Any]] = {}
+    if not vins:
+        return out
+    rows = session.scalars(
+        select(LotSighting)
+        .where(LotSighting.user_id == user_id, LotSighting.vin.in_(vins))
+        .order_by(LotSighting.last_seen.desc())
+    )
+    now = utcnow()
+    by_vin: dict[str, list[LotSighting]] = {}
+    for row in rows:
+        by_vin.setdefault(row.vin, []).append(row)
+    for vin, sightings in by_vin.items():
+        exact = [r for r in sightings if (r.data or {}).get("vin_match") in (None, "exact")]
+        named = next((r.data for r in exact + sightings if (r.data or {}).get("make")), {})
+        photos = [
+            (r.data or {}).get("image_url") or next(iter((r.data or {}).get("photos") or []), None)
+            for r in exact + sightings
+        ]
+        photo = next((p for p in photos if p), None)
+        active = []
+        for r in exact:
+            sale = to_datetime((r.data or {}).get("sale_date"))
+            if (now - as_utc(r.last_seen)) <= ACTIVE_WITHIN and (sale is None or sale > now):
+                active.append((r, sale))
+        upcoming = sorted(s for _, s in active if s)
+        bids = [float(b) for r, _ in active if (b := (r.data or {}).get("current_bid"))]
+        out[vin] = {
+            "title": " ".join(str(named[k]) for k in ("year", "make", "model") if named.get(k))
+            or None,
+            "photo": photo,
+            "active": len(active),
+            "auctions": sorted({r.source for r, _ in active}),
+            "locations": sorted(
+                {str(r.data["location"]) for r, _ in active if (r.data or {}).get("location")}
+            )[:3],
+            "next_sale": upcoming[0].isoformat() if upcoming else None,
+            "top_bid": max(bids) if bids else None,
+            "times_seen": len(sightings),
+            "last_seen": iso(sightings[0].last_seen),
+        }
+    return out
 
 
 def history_for(session: Session, user_id: int, vin: str) -> list[dict[str, Any]]:

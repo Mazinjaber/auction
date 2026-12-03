@@ -138,3 +138,17 @@ def test_watch_alerts_only_on_exact_matches(client, http_mock, monkeypatch):
     client.post("/api/watchlist", json={"vin": DEMO_VIN})
     assert client.post("/api/watchlist/check").json() == {"new_lots_per_vin": {DEMO_VIN: 0}}
     assert http_mock["webhook"].call_count == 0  # possible match only: no alert, not counted
+
+
+def test_watchlist_summary_shows_car_auction_and_sale(client):
+    client.post("/api/watchlist", json={"vin": DEMO_VIN})
+    assert client.get("/api/watchlist").json()[0]["summary"] is None  # not searched yet
+    assert client.get("/api/search", params={"vin": DEMO_VIN}).status_code == 200
+    s = client.get("/api/watchlist").json()[0]["summary"]
+    assert s["title"] == "2003 HONDA ACCORD EX" and s["active"] == 1
+    assert s["auctions"] == ["mock"] and s["locations"] == ["TX - HOUSTON"]
+    assert s["top_bid"] == 1250.0 and s["next_sale"] and s["times_seen"] == 1
+    # another user watching the same VIN never sees this user's sightings
+    other = signup(client, email="other@example.com")
+    assert client.post("/api/watchlist", json={"vin": DEMO_VIN}, headers=other).status_code == 201
+    assert client.get("/api/watchlist", headers=other).json()[0]["summary"] is None

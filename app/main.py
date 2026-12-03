@@ -39,6 +39,7 @@ from app.db import (
     record_sightings,
     run_migrations,
     utcnow,
+    watch_summaries,
 )
 from app.decoder import decode_vin
 from app.history import record_history
@@ -379,12 +380,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def list_watchlist(
         user: User = Depends(current_user), session: Session = Depends(get_session)
     ) -> list[dict[str, Any]]:
-        rows = session.scalars(
-            select(WatchedVin)
-            .where(WatchedVin.user_id == user.id)
-            .order_by(WatchedVin.created_at.desc())
+        rows = list(
+            session.scalars(
+                select(WatchedVin)
+                .where(WatchedVin.user_id == user.id)
+                .order_by(WatchedVin.created_at.desc())
+            )
         )
-        return [row.to_dict() for row in rows]
+        summaries = watch_summaries(session, user.id, [row.vin for row in rows])
+        return [{**row.to_dict(), "summary": summaries.get(row.vin)} for row in rows]
 
     @api.post("/watchlist", status_code=201)
     def add_watch(
